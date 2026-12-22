@@ -140,6 +140,8 @@ export function useAppShell() {
 
   const applyUpdate = useCallback(() => {
     if (!waiting) return
+    // On a first visit nothing holds the new worker back, so it may already be active.
+    if (waiting.state === 'activated') return location.reload()
     // Reload this tab only. A tab that is recording keeps its current version.
     waiting.addEventListener('statechange', () => {
       if (waiting.state === 'activated') location.reload()

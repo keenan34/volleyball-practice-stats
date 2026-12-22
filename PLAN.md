@@ -75,8 +75,8 @@ M1a delivers screens 01–03 and a basic 04. M1b completes 04. M1c delivers 05 a
 - [x] **M1a.6** Undo the most recent active rep, down to zero.
 - [x] **M1a.7** Restore the draft, lineup order, serve type and counts after reload. Finish a practice after confirmation and show a basic count report (screen 04).
 - [x] **M1a.8** Export the rep CSV with a unique filename containing the practice date and ID.
-- [ ] **M1a.9** Cache the app shell for offline reopening. Never apply an app update during an active drill.
-- [ ] **M1a.10** Continuous deployment: a push to `main` goes live only after type check, tests, build and the private-file check pass.
+- [x] **M1a.9** Cache the app shell for offline reopening. Never apply an app update during an active drill.
+- [x] **M1a.10** Continuous deployment: a push to `main` goes live only after type check, tests, build and the private-file check pass.
 - [ ] **M1a.11** On the real iPad, from the Home Screen app: record a ten-player synthetic drill, reload offline and export. Counts must match.
 
 ### M1b — Correct and recover
@@ -267,10 +267,10 @@ Keep this section current across Claude Code and Codex sessions.
 | Item | Current state |
 |---|---|
 | Design | Nine-screen Figma flow with a single-rep demonstration |
-| Next task | M1a.10 first live deployment, then the M1a.4, M1a.9 and M1a.11 checks on the iPad |
+| Next task | M1a.4 and M1a.11 on the real iPad, then M1b |
 | Pilot assumptions | One recorder, landscape tablet, 0–3 passing scale |
 | Open questions | Grade definitions, color bands and sample-size limit, roster workflow, export access, video timing and retention |
-| Implementation evidence | 2026-12-22: 36 unit tests, Chrome and WebKit browser tests pass in GitHub Actions. Offline reopening is tested in Chrome only. A test pull request with a dummy CSV was blocked. Not yet done: live deployment, app update during a drill, any physical iPad check |
+| Implementation evidence | 2026-12-22: live at lfc-volleyball-stats.web.app through GitHub Actions. 36 unit tests and the Chrome and WebKit browser tests pass; offline and update tests run in Chrome only. On the live site in desktop Chrome: a ten-player drill reopened offline, the export matched the screen, and an update waited during a drill and kept every rep. A dummy CSV was blocked. Not yet done: any physical iPad check |
 | Coach feedback | Add the date, observation, change and outcome after each trial |
 
 Keep the reusable parts small. Athlete IDs, practice sessions, event timestamps, corrections and video links may later support basketball or football. Keep volleyball scoring in its own module until another team has a concrete use case.
