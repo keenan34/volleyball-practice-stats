@@ -1,0 +1,71 @@
+rules_version = '2';
+
+// Every rule here is tested in web/tests/rules. Publish with web/scripts/publish-rules.mjs.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function email() {
+      return request.auth.token.email.lower();
+    }
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    // Someone who is not listed has no member document, so this fails and access is denied.
+    function role() {
+      return get(/databases/$(database)/documents/teams/lfc/members/$(email())).data.role;
+    }
+    function isAdmin() {
+      return signedIn() && role() == 'admin';
+    }
+    function isStaff() {
+      return signedIn() && role() in ['admin', 'coach'];
+    }
+
+    match /teams/lfc/members/{id} {
+      allow get: if signedIn() && (id == email() || isAdmin());
+      allow list: if isAdmin();
+      // Admins cannot change or remove themselves, so the team always keeps one.
+      allow create, update: if isAdmin()
+        && id != email()
+        && id == id.lower()
+        && id.matches('[^@/ ]+@[^@/ ]+')
+        && request.resource.data.keys().hasOnly(['name', 'role', 'updatedBy', 'updatedAt'])
+        && request.resource.data.role in ['admin', 'coach']
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.updatedBy == email()
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin() && id != email();
+    }
+
+    match /teams/lfc/docs/{key} {
+      function isPractice() {
+        return key.matches('practice-[0-9a-zA-Z-]+');
+      }
+      function valid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['version', 'updatedAt', 'updatedBy', 'deleted', 'data'])
+          && d.updatedAt == request.time
+          && d.updatedBy == email()
+          && d.deleted is bool
+          && (d.deleted ? (d.data == null && isPractice()) : d.data is map)
+          && (isPractice() || key in ['roster', 'history'])
+          && (!isPractice() || d.deleted || 'practice-' + d.data.practice.id == key);
+      }
+      allow read: if isStaff();
+      allow create: if (isAdmin() || (isStaff() && isPractice()))
+        && valid() && request.resource.data.version == 1 && !request.resource.data.deleted;
+      // The version must go up by one, so a stale device can never overwrite newer work.
+      // A finished practice cannot be deleted.
+      allow update: if (isAdmin() || (isStaff() && isPractice()))
+        && valid() && request.resource.data.version == resource.data.version + 1
+        && (!request.resource.data.deleted || resource.data.deleted || resource.data.data.practice.status == 'draft');
+      allow delete: if false;
+    }
+
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

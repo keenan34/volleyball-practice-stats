@@ -28,7 +28,7 @@ export default defineConfig({
         // Only the Latin fonts are stored offline. The others load if a name needs them.
         globPatterns: ['**/*.{js,css,html,png}', '**/*-latin-wght*.woff2', '**/*-latin-ext-wght*.woff2'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
         cleanupOutdatedCaches: true,
         skipWaiting: false,
         clientsClaim: false,

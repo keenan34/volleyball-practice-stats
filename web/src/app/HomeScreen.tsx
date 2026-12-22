@@ -1,5 +1,8 @@
 import { useCallback } from 'react'
-import type { PracticeListItem, PracticeRepository } from '../storage/types'
+import { practicesToBring } from '../cloud/BringScreen'
+import { useTeam, type TeamSession } from '../cloud/session'
+import type { DexiePracticeRepository } from '../storage/dexieRepository'
+import type { PracticeListItem } from '../storage/types'
 import { useLoad, type OfflineState } from './hooks'
 import { lastBackupAt } from './lastBackup'
 
@@ -39,8 +42,21 @@ function PracticeRow({ item }: { item: PracticeListItem }) {
   )
 }
 
-export function HomeScreen({ repository, offline }: { repository: PracticeRepository; offline: OfflineState }) {
+function syncText({ sync, pending }: TeamSession): string {
+  const waiting = pending > 0 ? ` ${pending} ${pending === 1 ? 'change is' : 'changes are'} saved here and will upload later.` : ''
+  if (sync.kind === 'offline') return `Offline.${waiting || ' Everything here is uploaded.'}`
+  if (sync.kind === 'working') return 'Syncing with the team…'
+  if (sync.kind === 'done') return pending > 0 ? `Syncing with the team…${waiting}` : 'Everything is saved to the team.'
+  return ''
+}
+
+export function HomeScreen({ repository, offline }: { repository: DexiePracticeRepository; offline: OfflineState }) {
   const { data, error } = useLoad(useCallback(() => repository.listPractices(), [repository]))
+  const team = useTeam()
+  const { member } = team
+  const { data: toBring } = useLoad(
+    useCallback(async () => (member ? practicesToBring(repository) : 0), [repository, member]),
+  )
   const drafts = data?.filter((i) => i.practice.status === 'draft') ?? []
   const finished = data?.filter((i) => i.practice.status === 'finished') ?? []
   const backedUp = lastBackupAt()
@@ -54,6 +70,7 @@ export function HomeScreen({ repository, offline }: { repository: PracticeReposi
             <a href="#/reports">Reports</a>
             <a href="#/roster">Roster</a>
             <a href="#/backup">Backup</a>
+            {member && <a href="#/team">{member.role === 'admin' ? 'Admin' : 'Account'}</a>}
           </nav>
         </div>
       </header>
@@ -65,6 +82,21 @@ export function HomeScreen({ repository, offline }: { repository: PracticeReposi
           </p>
         )}
         {error && <p className="alert" role="alert">{error}</p>}
+        {team.sync.kind === 'error' && member && (
+          <p className="alert" role="alert">Could not sync. Practices are still saved on this device. {team.sync.text}</p>
+        )}
+        {team.sync.kind === 'sign-in' && member && (
+          <p className="alert" role="alert">
+            Your sign-in expired. Practices are still saved on this device.{' '}
+            <button onClick={() => void import('../cloud/firebase').then((f) => f.signIn())}>Sign in to upload them</button>
+          </p>
+        )}
+        {!!toBring && (
+          <p className="note">
+            {toBring} {toBring === 1 ? 'practice was' : 'practices were'} recorded on this device before you signed in.{' '}
+            <a href="#/bring">Choose what to add to the team</a>
+          </p>
+        )}
         {drafts.length > 0 && (
           <section>
             <h2>In progress</h2>
@@ -78,11 +110,13 @@ export function HomeScreen({ repository, offline }: { repository: PracticeReposi
         </section>
         <footer className="quiet">
           <p>
+            {member && <><span data-testid="sync">{syncText(team)}</span> </>}
             {backedUp
               ? `Last backup ${new Date(backedUp).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}. `
               : 'No backup yet. '}
-            Practices are stored only on this device, so <a href="#/backup">back up</a> after every practice.
+            {!member && <>Practices are stored only on this device, so <a href="#/backup">back up</a> after every practice.</>}
           </p>
+          {!member && <p>Not signed in. <button className="link" onClick={team.chooseSignIn}>Sign in to share with the team</button></p>}
           <p>{OFFLINE_TEXT[offline]} · Version {__BUILD__}</p>
         </footer>
       </main>

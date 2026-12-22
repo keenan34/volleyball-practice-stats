@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { go, message, useLoad } from '../app/hooks'
 import { Jersey, Missing, PageHead } from '../app/ui'
+import { useTeam } from '../cloud/session'
 import { AddPlayerForm } from '../roster/AddPlayerForm'
 import type { ServeType } from '../scoring/scoring'
 import type { Player, PracticeRepository, Team } from '../storage/types'
@@ -11,6 +12,7 @@ import { ServeSwitch } from './ServeSwitch'
 export function NewDrillScreen({
   repository, team, practiceId,
 }: { repository: PracticeRepository; team: Team; practiceId: string | null }) {
+  const { canManage } = useTeam()
   const [date, setDate] = useState(() => localDate(new Date(), team.timeZone))
   const [drillName, setDrillName] = useState('Serve receive')
   const [serveType, setServeType] = useState<ServeType | null>(null)
@@ -108,7 +110,7 @@ export function NewDrillScreen({
             </div>
           )}
           <h3>New player</h3>
-          <AddPlayerForm repository={repository} onAdded={added} />
+          {canManage ? <AddPlayerForm repository={repository} onAdded={added} /> : <p>Someone missing? Ask an admin to add them to the roster.</p>}
         </section>
       </main>
     </>

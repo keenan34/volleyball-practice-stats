@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 export type Route =
-  | { screen: 'home' | 'new' | 'roster' | 'backup' | 'import' }
+  | { screen: 'home' | 'new' | 'roster' | 'backup' | 'import' | 'team' | 'bring' }
   | { screen: 'review' | 'new-drill'; practiceId: string }
   | { screen: 'reports'; playerId: string | null; query: string }
   | { screen: 'live'; practiceId: string; drillId: string | null; showLog: boolean }
@@ -12,7 +12,9 @@ function parse(hash: string): Route {
   const [, first, practiceId, view, drillId, panel] = path.split('/')
   // #/reports or #/reports/:playerId, with the filters after a question mark.
   if (first === 'reports') return { screen: 'reports', playerId: practiceId || null, query }
-  if (first === 'new' || first === 'roster' || first === 'backup' || first === 'import') return { screen: first }
+  if (first === 'new' || first === 'roster' || first === 'backup' || first === 'import' || first === 'team' || first === 'bring') {
+    return { screen: first }
+  }
   if (first === 'practice' && practiceId) {
     if (view === 'review' || view === 'new-drill') return { screen: view, practiceId }
     return { screen: 'live', practiceId, drillId: drillId || null, showLog: panel === 'log' }
@@ -120,6 +122,19 @@ export async function whileNotRecording<T>(practiceId: string, run: () => Promis
   return navigator.locks.request(lockName(practiceId), { ifAvailable: true }, (lock) => {
     if (!lock) throw new Error('This practice is open in another tab. Close it there first.')
     return run()
+  })
+}
+
+/** Runs unless something is recording into the practice, and says whether it ran. */
+export async function tryWhileNotRecording(practiceId: string, run: () => Promise<void>): Promise<boolean> {
+  if (!('locks' in navigator)) {
+    if (location.hash.startsWith(`#/practice/${practiceId}`) && !location.hash.endsWith('/review')) return false
+    await run()
+    return true
+  }
+  return navigator.locks.request(lockName(practiceId), { ifAvailable: true }, async (lock) => {
+    if (lock) await run()
+    return lock !== null
   })
 }
 

@@ -1,0 +1,133 @@
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { workbook } from '../fixtures/workbook'
+
+const STORE = 'http://127.0.0.1:8080'
+const PATH = 'projects/demo-lfc/databases/(default)/documents'
+const owner = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }
+const ADMIN = 'admin@test.example'
+const COACH = 'coach@test.example'
+
+test.beforeEach(async () => {
+  await fetch(`${STORE}/emulator/v1/${PATH}`, { method: 'DELETE' })
+  const body = JSON.stringify({ fields: { name: { stringValue: 'Head' }, role: { stringValue: 'admin' } } })
+  const made = await fetch(`${STORE}/v1/${PATH}/teams/lfc/members/${ADMIN}`, { method: 'PATCH', headers: owner, body })
+  expect(made.ok).toBe(true)
+})
+
+async function device(browser: Browser, email: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage()
+  await page.goto('/')
+  await signIn(page, email)
+  return page
+}
+async function signIn(page: Page, email: string) {
+  await page.getByLabel('Test email').fill(email)
+  await page.getByRole('button', { name: 'Test sign-in' }).click()
+}
+const synced = (page: Page) => expect(page.getByTestId('sync')).toContainText('Everything is saved to the team.', { timeout: 20_000 })
+async function resync(page: Page) {
+  await page.goto('/#/roster')
+  await page.goto('/#/')
+  await page.evaluate(() => dispatchEvent(new Event('focus')))
+}
+async function addRoster(page: Page) {
+  await page.goto('/#/roster')
+  await page.getByLabel('Roster text').fill('4 Avery Stone\n7 Jordan Pike')
+  await page.getByRole('button', { name: 'Add 2 players' }).click()
+  await page.goto('/#/')
+  await synced(page)
+}
+
+test('a stranger sees nothing, and an admin lets a coach in', async ({ browser }) => {
+  const coach = await device(browser, COACH)
+  await expect(coach.getByRole('alert')).toContainText(`${COACH} is not on the staff list`)
+  const admin = await device(browser, ADMIN)
+  await admin.getByRole('link', { name: 'Admin' }).click()
+  await admin.getByLabel('Google email').fill('Coach@Test.example')
+  await admin.getByLabel('Name').fill('Sam')
+  await admin.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(admin.getByRole('status')).toContainText(`Added ${COACH}`)
+  await coach.getByRole('button', { name: 'Try again' }).click()
+  await expect(coach.getByRole('link', { name: 'Account' })).toBeVisible()
+  // Coaches cannot manage.
+  await coach.goto('/#/roster')
+  await expect(coach.getByText('Ask an admin to change the roster')).toBeVisible()
+  await expect(coach.getByLabel('Roster text')).toHaveCount(0)
+
+  await admin.getByRole('button', { name: `Remove ${COACH}` }).click()
+  await admin.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+  await expect(admin.getByRole('status')).toContainText('Removed')
+  await coach.reload()
+  await expect(coach.getByRole('alert')).toContainText('not on the staff list')
+  expect(await coach.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).not.toContain('lfc-team')
+})
+
+test('a second device gets the roster, import and practice, including reps recorded offline', async ({ browser }) => {
+  const one = await device(browser, ADMIN)
+  await synced(one)
+  await addRoster(one)
+  await one.goto('/#/import')
+  await one.locator('input[type=file]').setInputFiles({ name: 's.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(workbook()) })
+  await one.getByRole('combobox', { name: 'Jo', exact: true }).selectOption({ label: '7 Jordan Pike' })
+  await one.getByRole('button', { name: 'Import 14 reps' }).click()
+  await expect(one.getByRole('status')).toContainText('Imported 14 reps')
+
+  await one.goto('/#/new')
+  await one.getByRole('button', { name: 'Float' }).click()
+  await one.getByRole('button', { name: 'Start recording' }).click()
+  await one.getByRole('button', { name: 'Avery Stone grade 3' }).click()
+  await one.context().setOffline(true)
+  await one.getByRole('button', { name: 'Avery Stone grade 2' }).click()
+  await expect(one.getByTestId('save-state')).toHaveText('Saved on this device')
+  await one.getByRole('button', { name: 'Review' }).click()
+  await one.getByRole('button', { name: 'Finish practice' }).click()
+  await one.getByRole('button', { name: 'Finish', exact: true }).click()
+  await one.getByRole('link', { name: 'Practices' }).click()
+  await expect(one.getByTestId('sync')).toContainText('Offline.')
+  await one.context().setOffline(false)
+  await synced(one)
+
+  const two = await device(browser, ADMIN)
+  await synced(two)
+  await two.goto('/#/reports')
+  await expect(two.getByTestId('scope')).toContainText('16 reps from 2 practices and undated Excel totals')
+  await two.goto('/#/team')
+  await expect(two.locator('.recent li')).toHaveCount(3)
+
+  // Signing out leaves nothing behind.
+  await two.getByRole('button', { name: 'Sign out' }).click()
+  await expect(two.getByRole('heading', { name: 'Staff sign-in' })).toBeVisible()
+  expect(await two.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).not.toContain('lfc-team')
+})
+
+test('practices from before signing in can be added, matched to the team’s players', async ({ browser }) => {
+  const admin = await device(browser, ADMIN)
+  await synced(admin)
+  await addRoster(admin)
+
+  const page = await (await browser.newContext()).newPage()
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Use without signing in' }).click()
+  await page.goto('/#/roster')
+  await page.getByLabel('Roster text').fill('4 Avery Stone')
+  await page.getByRole('button', { name: 'Add 1 player' }).click()
+  await expect(page.getByRole('status')).toContainText('Added 1 player')
+  await page.goto('/#/new')
+  await page.getByRole('button', { name: 'Float' }).click()
+  await page.getByRole('button', { name: 'Start recording' }).click()
+  await page.getByRole('button', { name: 'Avery Stone grade 3' }).click()
+  await expect(page.getByTestId('save-state')).toHaveText('Saved on this device')
+  await page.goto('/#/')
+  await page.getByRole('button', { name: 'Sign in to share' }).click()
+  await signIn(page, ADMIN)
+  await page.getByRole('link', { name: 'Choose what to add' }).click()
+  await page.getByRole('button', { name: 'Add 1 to the team' }).click()
+  await expect(page.getByRole('status')).toContainText('Added 1 practice')
+  await page.goto('/#/')
+  await synced(page)
+  await page.goto('/#/roster')
+  await expect(page.locator('.players li')).toHaveCount(2)
+
+  await resync(admin)
+  await expect(admin.getByText('Serve receive')).toBeVisible({ timeout: 20_000 })
+})

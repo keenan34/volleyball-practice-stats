@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react'
 import { saveFile } from '../exports/saveFile'
 import { backupFilename, parseBackup, serializeBackup } from '../storage/backup'
+import { useTeam } from '../cloud/session'
 import type { BackupData, PracticeRepository } from '../storage/types'
 import { message } from './hooks'
 import { markBackedUp } from './lastBackup'
@@ -9,6 +10,7 @@ import { PageHead } from './ui'
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export function BackupScreen({ repository }: { repository: PracticeRepository }) {
+  const { canManage } = useTeam()
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
   const [chosen, setChosen] = useState<{ exportedAt: string; data: BackupData } | null>(null)
 
@@ -60,7 +62,7 @@ export function BackupScreen({ repository }: { repository: PracticeRepository })
           </p>
           <button className="primary" onClick={save}>Back up everything</button>
         </section>
-        <section>
+        {canManage && <section>
           <h2>Restore from a backup</h2>
           <p>Adds practices that are missing from this device. Practices already here are never overwritten.</p>
           <label className="file">
@@ -78,7 +80,7 @@ export function BackupScreen({ repository }: { repository: PracticeRepository })
               <button className="primary" onClick={restore}>Restore this backup</button>
             </div>
           )}
-        </section>
+        </section>}
       </main>
     </>
   )

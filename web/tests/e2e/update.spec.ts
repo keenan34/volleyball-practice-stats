@@ -37,6 +37,7 @@ test.afterEach(() => {
 
 for (const when of ['during the first visit', 'while the drill is open', 'before the app is reopened'] as const) {
   test(`an update released ${when} waits for the coach @offline`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('lfc-local-only', '1'))
     await page.goto(url)
     await expect(page.getByText('Ready to use offline')).toBeVisible()
     await page.goto(`${url}#/new`)

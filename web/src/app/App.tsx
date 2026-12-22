@@ -6,14 +6,18 @@ import { ReviewScreen } from '../practice/ReviewScreen'
 import { PlayerScreen } from '../reports/PlayerScreen'
 import { ReportScreen } from '../reports/ReportScreen'
 import { RosterScreen } from '../roster/RosterScreen'
-import type { PracticeRepository } from '../storage/types'
+import { BringScreen } from '../cloud/BringScreen'
+import { useTeam } from '../cloud/session'
+import { TeamScreen } from '../cloud/TeamScreen'
+import type { DexiePracticeRepository } from '../storage/dexieRepository'
 import { BackupScreen } from './BackupScreen'
 import { HomeScreen } from './HomeScreen'
 import { useAppShell, useLoad, useRoute } from './hooks'
 
-export function App({ repository }: { repository: PracticeRepository }) {
+export function App({ repository }: { repository: DexiePracticeRepository }) {
   const route = useRoute()
   const shell = useAppShell()
+  const { member, version, canManage } = useTeam()
   const { data: team, error } = useLoad(useCallback(() => repository.initialize(), [repository]))
 
   if (error) {
@@ -36,9 +40,11 @@ export function App({ repository }: { repository: PracticeRepository }) {
           <button onClick={shell.applyUpdate}>Update now</button>
         </div>
       )}
-      {route.screen === 'home' && <HomeScreen repository={repository} offline={shell.offline} />}
+      {route.screen === 'home' && <HomeScreen key={version} repository={repository} offline={shell.offline} />}
       {route.screen === 'roster' && <RosterScreen repository={repository} />}
-      {route.screen === 'import' && <ImportScreen repository={repository} />}
+      {route.screen === 'team' && <TeamScreen repository={repository} />}
+      {route.screen === 'bring' && member && <BringScreen repository={repository} />}
+      {route.screen === 'import' && canManage && <ImportScreen repository={repository} />}
       {route.screen === 'backup' && <BackupScreen repository={repository} />}
       {route.screen === 'reports' &&
         (route.playerId ? (

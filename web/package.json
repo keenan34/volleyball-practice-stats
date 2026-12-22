@@ -13,18 +13,23 @@
     "test:e2e": "playwright test",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check:private": "node scripts/check-private.mjs"
+    "check:private": "node scripts/check-private.mjs",
+    "test:rules": "vitest run --dir tests/rules",
+    "build:emulator": "vite build --mode emulator --outDir dist-emulator",
+    "test:team": "playwright test --config playwright.team.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource-variable/big-shoulders": "^5.3.1",
     "dexie": "^4.4.7",
     "fflate": "^0.8.4",
+    "firebase": "^13.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "workbox-window": "^7.4.1"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

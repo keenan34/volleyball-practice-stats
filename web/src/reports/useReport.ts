@@ -1,5 +1,6 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useLoad } from '../app/hooks'
+import { TEAM_DATA_EVENT } from '../cloud/session'
 import { DEFAULT_SETTINGS, type PracticeRepository } from '../storage/types'
 import { buildSessions, filterSessions, passerRows, readFilter } from './passing'
 
@@ -16,6 +17,10 @@ export function useReport(repository: PracticeRepository, query: string) {
     }
   }, [repository])
   const { data, error, reload } = useLoad(load)
+  useEffect(() => {
+    addEventListener(TEAM_DATA_EVENT, reload)
+    return () => removeEventListener(TEAM_DATA_EVENT, reload)
+  }, [reload])
   const filter = useMemo(() => readFilter(query), [query])
   const report = useMemo(() => {
     if (!data) return null
