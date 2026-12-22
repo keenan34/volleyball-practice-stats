@@ -7,6 +7,7 @@ import { reportCsv, summaryFilename } from '../exports/summaryCsv'
 import {
   floatTopspinDifference, formatGrade, SERVE_LABEL, type PassingMetrics, type ServeType,
 } from '../scoring/scoring'
+import { useTeam } from '../cloud/session'
 import type { PracticeRepository, ReportSettings } from '../storage/types'
 import { Filters } from './Filters'
 import { GradeBar } from './GradeBar'
@@ -34,11 +35,12 @@ export const signed = (value: number | null): string =>
 
 export function ReportScreen({ repository, query }: { repository: PracticeRepository; query: string }) {
   const { filter, report, error, reload } = useReport(repository, query)
+  const { canManage } = useTeam()
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
   const head = (
     <PageHead title="Passing report">
       <a href="#/">Practices</a>
-      <a href="#/import">Import Excel</a>
+      {canManage && <a href="#/import">Import Excel</a>}
       {report && report.rows.length > 0 && (
         <button
           onClick={async () => {
@@ -132,7 +134,7 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
         <section>
           <h2>Targets</h2>
           <p>Set the averages you want and the report marks each passer. They stay on this device.</p>
-          <TargetsForm repository={repository} settings={settings} onSaved={reload} />
+          {canManage ? <TargetsForm repository={repository} settings={settings} onSaved={reload} /> : <p>An admin sets the targets.</p>}
         </section>
       </main>
     </>

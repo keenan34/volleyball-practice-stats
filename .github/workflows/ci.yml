@@ -90,8 +90,43 @@ jobs:
           path: web/playwright-report
           retention-days: 7
 
+  # Access rules, and two signed-in devices, against local copies of the Firebase services.
+  team:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [rules, team]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - run: npm ci
+      - run: npm run build:emulator
+        if: matrix.suite == 'team'
+      - run: npx --yes firebase-tools@16 emulators:exec --only auth,firestore --project demo-lfc "npm run test:${{ matrix.suite }}"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.suite }}
+          path: web/playwright-report
+          retention-days: 7
+
   deploy:
-    needs: [unit, build, browser]
+    needs: [unit, build, browser, team]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.FIREBASE_PROJECT_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10

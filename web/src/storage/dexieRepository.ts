@@ -28,9 +28,27 @@ import {
 
 const TEAM: Team = { id: 'local-team', name: 'My team', timeZone: 'America/Chicago' }
 const DEMO_JERSEYS = ['08', '12', '21']
-const isDemo = (p: Player) => DEMO_JERSEYS.includes(p.jersey) && p.displayName === `Passer ${p.jersey}`
+export const isDemo = (p: Player) => DEMO_JERSEYS.includes(p.jersey) && p.displayName === `Passer ${p.jersey}`
 
-class PracticeDatabase extends Dexie {
+/** A document to upload. The token changes with every edit, so an edit made mid-upload is never missed. */
+export interface OutboxEntry {
+  key: string
+  token: string
+}
+
+/** What the server last held. `data` is the common ancestor when two devices changed the same thing. */
+export interface BaseEntry {
+  key: string
+  version: number
+  updatedAt: string
+  updatedBy: string
+  deleted: boolean
+  data: unknown
+}
+
+export const practiceKey = (practiceId: string): string => `practice-${practiceId}`
+
+export class PracticeDatabase extends Dexie {
   teams!: EntityTable<Team, 'id'>
   players!: EntityTable<Player, 'id'>
   practices!: EntityTable<Practice, 'id'>
@@ -40,6 +58,8 @@ class PracticeDatabase extends Dexie {
   importBatches!: EntityTable<ImportBatch, 'id'>
   historicalReps!: EntityTable<HistoricalRep, 'id'>
   historicalCounts!: EntityTable<HistoricalCount, 'id'>
+  outbox!: EntityTable<OutboxEntry, 'key'>
+  bases!: EntityTable<BaseEntry, 'key'>
 
   constructor(name: string) {
     super(name)
@@ -54,14 +74,21 @@ class PracticeDatabase extends Dexie {
     })
     // Adds Excel history. Existing tables are unchanged.
     this.version(2).stores({ importBatches: 'id', historicalReps: 'id', historicalCounts: 'id' })
+    // Adds team sync. Unused while the app is not signed in.
+    this.version(3).stores({ outbox: 'key', bases: 'key' })
   }
 }
 
 export class DexiePracticeRepository implements PracticeRepository {
   readonly db: PracticeDatabase
 
-  constructor(name = 'volleyball-practice-stats') {
+  /** With `team`, every change is also queued for upload, in the same transaction. */
+  constructor(name = 'volleyball-practice-stats', readonly team = false) {
     this.db = new PracticeDatabase(name)
+  }
+
+  private async touch(key: string): Promise<void> {
+    if (this.team) await this.db.outbox.put({ key, token: crypto.randomUUID() })
   }
 
   async initialize(): Promise<Team> {
@@ -69,6 +96,8 @@ export class DexiePracticeRepository implements PracticeRepository {
       const existing = await this.db.teams.get(TEAM.id)
       if (existing) return existing
       await this.db.teams.add(TEAM)
+      // The team's roster comes from the server, so there are no demo passers.
+      if (this.team) return TEAM
       const now = Date.now()
       await this.db.players.bulkAdd(
         DEMO_JERSEYS.map((jersey, i) => ({
@@ -100,7 +129,10 @@ export class DexiePracticeRepository implements PracticeRepository {
       active: true,
       createdAt: new Date().toISOString(),
     }
-    await this.db.players.add(player)
+    await this.db.transaction('rw', this.db.players, this.db.outbox, async () => {
+      await this.db.players.add(player)
+      await this.touch('roster')
+    })
     return player
   }
 
@@ -113,9 +145,12 @@ export class DexiePracticeRepository implements PracticeRepository {
       next.displayName = next.displayName.trim()
       if (!next.displayName) throw new ValidationError('Enter a player name.')
     }
-    if ((await this.db.players.update(id, next)) === 0 && !(await this.db.players.get(id))) {
-      throw new ValidationError('That player no longer exists.')
-    }
+    await this.db.transaction('rw', this.db.players, this.db.outbox, async () => {
+      if ((await this.db.players.update(id, next)) === 0 && !(await this.db.players.get(id))) {
+        throw new ValidationError('That player no longer exists.')
+      }
+      await this.touch('roster')
+    })
   }
 
   async listPractices(): Promise<PracticeListItem[]> {
@@ -145,7 +180,7 @@ export class DexiePracticeRepository implements PracticeRepository {
   async createPractice(input: NewPractice): Promise<PracticeBundle> {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.localDate)) throw new ValidationError('Choose a date.')
     const { players, practices, drills } = this.db
-    return this.db.transaction('rw', players, practices, drills, async () => {
+    return this.db.transaction('rw', players, practices, drills, this.db.outbox, async () => {
       const practice: Practice = {
         id: crypto.randomUUID(),
         teamId: TEAM.id,
@@ -156,18 +191,20 @@ export class DexiePracticeRepository implements PracticeRepository {
       }
       await practices.add(practice)
       const drill = await this.insertDrill(practice.id, input, 0)
+      await this.touch(practiceKey(practice.id))
       return { practice, drills: [drill], receptions: [] }
     })
   }
 
   async addDrill(practiceId: string, input: NewDrill): Promise<Drill> {
     const { players, practices, drills } = this.db
-    return this.db.transaction('rw', players, practices, drills, async () => {
+    return this.db.transaction('rw', players, practices, drills, this.db.outbox, async () => {
       if ((await practices.get(practiceId))?.status !== 'draft') {
         throw new ValidationError('Reopen this practice before adding a drill.')
       }
       const own = await drills.where('practiceId').equals(practiceId).toArray()
       const position = Math.max(-1, ...own.map((d) => d.position ?? 0)) + 1
+      await this.touch(practiceKey(practiceId))
       return this.insertDrill(practiceId, input, position)
     })
   }
@@ -202,12 +239,16 @@ export class DexiePracticeRepository implements PracticeRepository {
   async saveSettings(settings: ReportSettings): Promise<void> {
     const problem = settingsProblem(settings)
     if (problem) throw new ValidationError(problem)
-    await this.db.teams.update(TEAM.id, { settings })
+    await this.db.transaction('rw', this.db.teams, this.db.outbox, async () => {
+      await this.db.teams.update(TEAM.id, { settings })
+      await this.touch('roster')
+    })
   }
 
   async addPlayers(input: { displayName: string; jersey: string }[], retireDemo: boolean): Promise<number> {
     const { players } = this.db
-    return this.db.transaction('rw', players, async () => {
+    return this.db.transaction('rw', players, this.db.outbox, async () => {
+      await this.touch('roster')
       const existing = await players.toArray()
       const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
       const now = Date.now()
@@ -242,7 +283,8 @@ export class DexiePracticeRepository implements PracticeRepository {
 
   async saveHistory({ fileName, reps, counts }: HistoryInput): Promise<void> {
     const { players, importBatches, historicalReps, historicalCounts } = this.db
-    await this.db.transaction('rw', players, importBatches, historicalReps, historicalCounts, async () => {
+    await this.db.transaction('rw', [players, importBatches, historicalReps, historicalCounts, this.db.outbox], async () => {
+      await this.touch('history')
       const known = new Set(await players.toCollection().primaryKeys())
       if ([...reps, ...counts].some((r) => !known.has(r.playerId) || !isServeType(r.serveType))) {
         throw new ValidationError('The import names a player who is not on the roster.')
@@ -261,15 +303,16 @@ export class DexiePracticeRepository implements PracticeRepository {
 
   async removeHistory(): Promise<void> {
     const { importBatches, historicalReps, historicalCounts } = this.db
-    await this.db.transaction('rw', importBatches, historicalReps, historicalCounts, () =>
-      Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear()]),
-    )
+    await this.db.transaction('rw', importBatches, historicalReps, historicalCounts, this.db.outbox, async () => {
+      await this.touch('history')
+      await Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear()])
+    })
   }
 
   /** The rep and its history entry are written together or not at all. */
   async apply(op: Operation): Promise<'applied' | 'duplicate'> {
     const { practices, drills, receptions, changes } = this.db
-    return this.db.transaction('rw', practices, drills, receptions, changes, async () => {
+    return this.db.transaction('rw', [practices, drills, receptions, changes, this.db.outbox], async () => {
       if (op.kind === 'set-serve') {
         if (!isServeType(op.serveType)) throw new ValidationError('Unknown serve type.')
         await this.openDrill(op.drillId)
@@ -349,10 +392,11 @@ export class DexiePracticeRepository implements PracticeRepository {
 
   async finishPractice(id: string): Promise<void> {
     const { practices, drills } = this.db
-    await this.db.transaction('rw', practices, drills, async () => {
+    await this.db.transaction('rw', practices, drills, this.db.outbox, async () => {
       const practice = await practices.get(id)
       if (!practice) throw new ValidationError('That practice does not exist.')
       if (practice.status === 'finished') return
+      await this.touch(practiceKey(id))
       await drills.where('practiceId').equals(id).modify({ status: 'finished' })
       await practices.update(id, { status: 'finished', finishedAt: new Date().toISOString() })
     })
@@ -360,8 +404,9 @@ export class DexiePracticeRepository implements PracticeRepository {
 
   async reopenPractice(id: string): Promise<void> {
     const { practices, drills } = this.db
-    await this.db.transaction('rw', practices, drills, async () => {
+    await this.db.transaction('rw', practices, drills, this.db.outbox, async () => {
       if (!(await practices.get(id))) throw new ValidationError('That practice does not exist.')
+      await this.touch(practiceKey(id))
       await drills.where('practiceId').equals(id).modify({ status: 'active' })
       await practices.update(id, { status: 'draft', finishedAt: null })
     })
@@ -369,7 +414,7 @@ export class DexiePracticeRepository implements PracticeRepository {
 
   async discardPractice(id: string): Promise<void> {
     const { practices, drills, receptions, changes } = this.db
-    await this.db.transaction('rw', practices, drills, receptions, changes, async () => {
+    await this.db.transaction('rw', [practices, drills, receptions, changes, this.db.outbox], async () => {
       const practice = await practices.get(id)
       if (!practice) return
       if (practice.status !== 'draft') {
@@ -380,6 +425,7 @@ export class DexiePracticeRepository implements PracticeRepository {
       await receptions.where('drillId').anyOf(ids).delete()
       await drills.bulkDelete(ids)
       await practices.delete(id)
+      await this.touch(practiceKey(id))
     })
   }
 
@@ -405,7 +451,7 @@ export class DexiePracticeRepository implements PracticeRepository {
       const here = new Set(await practices.toCollection().primaryKeys())
       const roster = await players.toArray()
       const untouched =
-        here.size === 0 &&
+        !this.team && here.size === 0 &&
         roster.every((p) => p.active && isDemo(p))
       // A new device holds only the demo passers, so the backup replaces them.
       if (untouched) {
@@ -432,6 +478,9 @@ export class DexiePracticeRepository implements PracticeRepository {
         await this.db.historicalReps.bulkAdd(data.historicalReps)
         await this.db.historicalCounts.bulkAdd(data.historicalCounts)
       }
+      for (const p of missing) await this.touch(practiceKey(p.id))
+      if (data.players.some((x) => !known.has(x.id))) await this.touch('roster')
+      if (data.importBatches.length > 0) await this.touch('history')
       return { added: missing.length, kept: data.practices.length - missing.length }
     })
   }
@@ -467,6 +516,7 @@ export class DexiePracticeRepository implements PracticeRepository {
     return drill
   }
 
+  /** Called for every change to a drill, so this is also where the practice is queued for upload. */
   private async openDrill(drillId: string): Promise<Drill> {
     const drill = await this.db.drills.get(drillId)
     if (!drill) throw new ValidationError('That drill does not exist.')
@@ -474,6 +524,7 @@ export class DexiePracticeRepository implements PracticeRepository {
     if (practice?.status !== 'draft' || drill.status !== 'active') {
       throw new ValidationError('This practice is finished.')
     }
+    await this.touch(practiceKey(drill.practiceId))
     return drill
   }
 }

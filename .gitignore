@@ -27,3 +27,5 @@ playwright-report/
 *.log
 *.tsbuildinfo
 .claude/
+dist-emulator/
+*-debug.log

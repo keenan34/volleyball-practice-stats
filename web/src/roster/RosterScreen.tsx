@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { message, useLoad } from '../app/hooks'
 import { PageHead } from '../app/ui'
+import { useTeam } from '../cloud/session'
 import type { Player, PracticeRepository } from '../storage/types'
 import { AddPlayerForm } from './AddPlayerForm'
 import { PasteRoster } from './PasteRoster'
@@ -37,27 +38,29 @@ function PlayerRow({
 }
 
 export function RosterScreen({ repository }: { repository: PracticeRepository }) {
+  const { canManage } = useTeam()
   const { data, error, reload } = useLoad(useCallback(() => repository.listPlayers(), [repository]))
   return (
     <>
       <PageHead title="Roster"><a href="#/">Practices</a></PageHead>
       <main className="page">
-        <section>
+        {canManage && <><section>
           <h2>Add a player</h2>
           <AddPlayerForm repository={repository} onAdded={reload} />
         </section>
         <section>
           <h2>Add a whole roster</h2>
           <PasteRoster repository={repository} onAdded={reload} />
-        </section>
+        </section></>}
         <section>
           <h2>Players</h2>
           {error && <p className="alert" role="alert">{error}</p>}
           {data?.length === 0 && <p>No players yet. Add your first player above.</p>}
           <ul className="players">
-            {data?.map((p) => <PlayerRow key={p.id} player={p} repository={repository} onChange={reload} />)}
+            {!canManage && data?.filter((p) => p.active).map((p) => <li key={p.id}><b className="number">{p.jersey}</b> {p.displayName}</li>)}
+            {canManage && data?.map((p) => <PlayerRow key={p.id} player={p} repository={repository} onChange={reload} />)}
           </ul>
-          <p className="quiet">Renaming a player does not change drills already recorded.</p>
+          <p className="quiet">{!canManage && 'Ask an admin to change the roster. '}Renaming a player does not change drills already recorded.</p>
         </section>
       </main>
     </>

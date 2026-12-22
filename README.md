@@ -38,3 +38,11 @@ This repository is public. Use made-up players only. Never commit spreadsheets, 
 7. Choose **Review**, **Finish practice**, then **Export reps**.
 8. From the home screen, open **Reports** and select a passer.
 9. From the home screen, open **Backup** and choose **Back up everything**.
+
+## Team data and access
+
+Staff sign in with Google. Only addresses an admin has added can read or change anything, which `firestore.rules` enforces on the server. The app still works without signing in, keeping practices on that device only.
+
+- `npm test` includes sync tests with two devices and a simulated server.
+- `npm run test:rules` and `npm run test:team` need the Firebase emulators and Java 25. GitHub runs both before every release.
+- Pushing to `main` does **not** publish access rules. After changing them, wait for the tests, then run `web/scripts/publish-rules.mjs`.
