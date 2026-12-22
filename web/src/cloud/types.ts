@@ -1,4 +1,4 @@
-import type { Change, Drill, HistoricalCount, HistoricalRep, ImportBatch, Player, Practice, Reception, Team } from '../storage/types'
+import type { Change, Drill, HistoricalCount, HistoricalRep, HistoricalStat, ImportBatch, Player, Practice, Reception, Team } from '../storage/types'
 
 export type Role = 'admin' | 'coach'
 export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', coach: 'Coach' }
@@ -24,6 +24,8 @@ export interface HistoryData {
   batches: ImportBatch[]
   reps: HistoricalRep[]
   counts: HistoricalCount[]
+  /** Missing if saved by a version from before these were imported. */
+  stats?: HistoricalStat[]
 }
 
 export interface CloudDoc {

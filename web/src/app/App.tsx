@@ -5,6 +5,8 @@ import { NewDrillScreen } from '../practice/NewDrillScreen'
 import { ReviewScreen } from '../practice/ReviewScreen'
 import { PlayerScreen } from '../reports/PlayerScreen'
 import { ReportScreen } from '../reports/ReportScreen'
+import { VIEWS, type StatView } from '../reports/stats'
+import { StatsScreen } from '../reports/StatsScreen'
 import { RosterScreen } from '../roster/RosterScreen'
 import { BringScreen } from '../cloud/BringScreen'
 import { useTeam } from '../cloud/session'
@@ -18,6 +20,9 @@ export function App({ repository }: { repository: DexiePracticeRepository }) {
   const route = useRoute()
   const shell = useAppShell()
   const { member, version, canManage } = useTeam()
+  // #/reports?view=attacking and so on. Anything else is the passing report.
+  const asked = route.screen === 'reports' && !route.playerId ? new URLSearchParams(route.query).get('view') : null
+  const statView = VIEWS.some((v) => v.view === asked) && asked !== 'passing' ? (asked as StatView) : null
   const { data: team, error } = useLoad(useCallback(() => repository.initialize(), [repository]))
 
   if (error) {
@@ -46,7 +51,8 @@ export function App({ repository }: { repository: DexiePracticeRepository }) {
       {route.screen === 'bring' && member && <BringScreen repository={repository} />}
       {route.screen === 'import' && canManage && <ImportScreen repository={repository} />}
       {route.screen === 'backup' && <BackupScreen repository={repository} />}
-      {route.screen === 'reports' &&
+      {statView && <StatsScreen key={statView} repository={repository} view={statView} />}
+      {route.screen === 'reports' && !statView &&
         (route.playerId ? (
           <PlayerScreen key={route.playerId} repository={repository} playerId={route.playerId} query={route.query} />
         ) : (

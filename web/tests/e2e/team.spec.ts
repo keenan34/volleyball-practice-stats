@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { workbook } from '../fixtures/workbook'
+import { CURRENT, OLD, OTHER, workbook } from '../fixtures/workbook'
 
 const STORE = 'http://127.0.0.1:8080'
 const PATH = 'projects/demo-lfc/databases/(default)/documents'
@@ -67,8 +67,9 @@ test('a second device gets the roster, import and practice, including reps recor
   await synced(one)
   await addRoster(one)
   await one.goto('/#/import')
-  await one.locator('input[type=file]').setInputFiles({ name: 's.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(workbook()) })
+  await one.locator('input[type=file]').setInputFiles({ name: 's.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(workbook(CURRENT, OLD, OTHER)) })
   await one.getByRole('combobox', { name: 'Jo', exact: true }).selectOption({ label: '7 Jordan Pike' })
+  await one.getByRole('combobox', { name: 'Jo P', exact: true }).selectOption({ label: '7 Jordan Pike' })
   await one.getByRole('button', { name: 'Import 14 reps' }).click()
   await expect(one.getByRole('status')).toContainText('Imported 14 reps')
 
@@ -91,6 +92,8 @@ test('a second device gets the roster, import and practice, including reps recor
   await synced(two)
   await two.goto('/#/reports')
   await expect(two.getByTestId('scope')).toContainText('16 reps from 2 practices and undated Excel totals')
+  await two.goto('/#/reports?view=serving')
+  await expect(two.locator('.stats-table tbody tr')).toHaveCount(2)
   await two.goto('/#/team')
   await expect(two.locator('.recent li')).toHaveCount(3)
 

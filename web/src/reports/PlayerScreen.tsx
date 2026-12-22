@@ -7,6 +7,7 @@ import type { PracticeRepository } from '../storage/types'
 import { Filters, sessionName } from './Filters'
 import { GradeBar } from './GradeBar'
 import { scoreSessions, standing, writeFilter } from './passing'
+import { PlayerStats } from './StatsScreen'
 import { StandingTag } from './StandingTag'
 import { useReport } from './useReport'
 
@@ -21,7 +22,7 @@ export function PlayerScreen({
   repository, playerId, query,
 }: { repository: PracticeRepository; playerId: string; query: string }) {
   const { filter, report, error } = useReport(repository, query)
-  const back = <a href={`#/reports${writeFilter(filter)}`}>All passers</a>
+  const back = <a href={`#/reports${writeFilter(filter)}`}>All players</a>
   if (error) return <><PageHead title="Passer">{back}</PageHead><main className="page"><p className="alert" role="alert">{error}</p></main></>
   if (!report) return <><PageHead title="Passer">{back}</PageHead><main className="page"><p>Adding up reps…</p></main></>
 
@@ -34,11 +35,11 @@ export function PlayerScreen({
 
   return (
     <>
-      <PageHead title={label} sub={row?.jersey && `Number ${row.jersey}`}>{back}</PageHead>
+      <PageHead title={label} sub={(row?.jersey || player?.jersey) && `Number ${row?.jersey || player?.jersey}`}>{back}</PageHead>
       <main className="page wide">
         <Filters path={`/reports/${playerId}`} filter={filter} sessions={sessions} />
         {!row ? (
-          <p>{label} was not in a finished practice that matches these filters.</p>
+          <p>{label} has no passing reps that match these filters.</p>
         ) : (
           <>
             <div className="profile">
@@ -101,6 +102,7 @@ export function PlayerScreen({
             </section>
           </>
         )}
+        <PlayerStats repository={repository} playerId={playerId} />
         <p className="quiet">Removed reps and unfinished practices are not counted.</p>
       </main>
     </>

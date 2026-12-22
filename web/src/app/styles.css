@@ -303,6 +303,13 @@ tfoot .bar .g3 { background: var(--white); }
 .filters button { min-height: 52px; }
 .filters label { min-width: 0; }
 :is(.passers-table, .sessions) thead th:nth-child(2) { text-align: right; }
+.report-tabs { display: flex; gap: 0.4rem; border-bottom: 3px solid var(--black); overflow-x: auto; }
+.report-tabs a { flex: none; min-height: 52px; padding: 0 1.2rem; display: grid; place-items: center; font: 800 1.35rem/1 var(--display); text-decoration: none; }
+.report-tabs a[aria-current] { background: var(--black); color: var(--white); }
+.stats-table small { color: var(--steel); font-weight: 400; }
+.stats-table small.limited { display: block; }
+.stats-table tfoot small { color: inherit; }
+.stats-table thead th:not(:first-child), .stats-table td { text-align: right; }
 .answer { font: 800 2rem/1.1 var(--display); }
 .passers-table tbody tr { border-top: 1px solid #d3d4d8; }
 .passers-table tbody tr:first-child { border-top: 0; }

@@ -11,7 +11,7 @@ export function useReport(repository: PracticeRepository, query: string) {
       repository.initialize(), repository.listPlayers(), repository.listBundles(), repository.getHistory(),
     ])
     return {
-      settings: team.settings ?? DEFAULT_SETTINGS, players, bundles,
+      settings: team.settings ?? DEFAULT_SETTINGS, players, bundles, history,
       sessions: buildSessions(bundles, history, players),
       drafts: bundles.filter((b) => b.practice.status === 'draft').length,
     }

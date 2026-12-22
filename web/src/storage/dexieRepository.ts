@@ -9,6 +9,7 @@ import {
   type Drill,
   type HistoricalCount,
   type HistoricalRep,
+  type HistoricalStat,
   type History,
   type HistoryInput,
   type ImportBatch,
@@ -58,6 +59,7 @@ export class PracticeDatabase extends Dexie {
   importBatches!: EntityTable<ImportBatch, 'id'>
   historicalReps!: EntityTable<HistoricalRep, 'id'>
   historicalCounts!: EntityTable<HistoricalCount, 'id'>
+  historicalStats!: EntityTable<HistoricalStat, 'id'>
   outbox!: EntityTable<OutboxEntry, 'key'>
   bases!: EntityTable<BaseEntry, 'key'>
 
@@ -76,6 +78,12 @@ export class PracticeDatabase extends Dexie {
     this.version(2).stores({ importBatches: 'id', historicalReps: 'id', historicalCounts: 'id' })
     // Adds team sync. Unused while the app is not signed in.
     this.version(3).stores({ outbox: 'key', bases: 'key' })
+    // Adds attacking, serving and short court totals. An older version of the app may already have
+    // downloaded them without knowing what they were, so they are recovered from its server copy.
+    this.version(4).stores({ historicalStats: 'id' }).upgrade(async (tx) => {
+      const base = (await tx.table('bases').get('history')) as { data?: { stats?: HistoricalStat[] } } | undefined
+      if (base?.data?.stats) await tx.table('historicalStats').bulkAdd(base.data.stats)
+    })
   }
 }
 
@@ -272,40 +280,41 @@ export class DexiePracticeRepository implements PracticeRepository {
   }
 
   async getHistory(): Promise<History | null> {
-    const { importBatches, historicalReps, historicalCounts } = this.db
-    return this.db.transaction('r', importBatches, historicalReps, historicalCounts, async () => {
+    const { importBatches, historicalReps, historicalCounts, historicalStats } = this.db
+    return this.db.transaction('r', importBatches, historicalReps, historicalCounts, historicalStats, async () => {
       const [batch] = await importBatches.toArray()
       if (!batch) return null
       const reps = await historicalReps.toArray()
-      return { batch, reps: reps.sort((a, b) => a.order - b.order), counts: await historicalCounts.toArray() }
+      return { batch, reps: reps.sort((a, b) => a.order - b.order), counts: await historicalCounts.toArray(), stats: await historicalStats.toArray() }
     })
   }
 
-  async saveHistory({ fileName, reps, counts }: HistoryInput): Promise<void> {
-    const { players, importBatches, historicalReps, historicalCounts } = this.db
-    await this.db.transaction('rw', [players, importBatches, historicalReps, historicalCounts, this.db.outbox], async () => {
+  async saveHistory({ fileName, reps, counts, stats }: HistoryInput): Promise<void> {
+    const { players, importBatches, historicalReps, historicalCounts, historicalStats } = this.db
+    await this.db.transaction('rw', [players, importBatches, historicalReps, historicalCounts, historicalStats, this.db.outbox], async () => {
       await this.touch('history')
       const known = new Set(await players.toCollection().primaryKeys())
-      if ([...reps, ...counts].some((r) => !known.has(r.playerId) || !isServeType(r.serveType))) {
+      if ([...reps, ...counts].some((r) => !isServeType(r.serveType)) || [...reps, ...counts, ...stats].some((r) => !known.has(r.playerId))) {
         throw new ValidationError('The import names a player who is not on the roster.')
       }
       if (reps.some((r) => !isGrade(r.grade))) throw new ValidationError('Grade must be 0, 1, 2 or 3.')
       if (counts.some((c) => [c.n0, c.n1, c.n2, c.n3].some((n) => !Number.isInteger(n) || n < 0))) {
         throw new ValidationError('The import has an invalid count.')
       }
-      await Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear()])
+      await Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear(), historicalStats.clear()])
       const batchId = crypto.randomUUID()
       await importBatches.add({ id: batchId, fileName, importedAt: new Date().toISOString() })
       await historicalReps.bulkAdd(reps.map((r) => ({ ...r, id: crypto.randomUUID(), batchId })))
       await historicalCounts.bulkAdd(counts.map((c) => ({ ...c, id: crypto.randomUUID(), batchId })))
+      await historicalStats.bulkAdd(stats.map((s) => ({ ...s, id: crypto.randomUUID(), batchId })))
     })
   }
 
   async removeHistory(): Promise<void> {
-    const { importBatches, historicalReps, historicalCounts } = this.db
-    await this.db.transaction('rw', importBatches, historicalReps, historicalCounts, this.db.outbox, async () => {
+    const { importBatches, historicalReps, historicalCounts, historicalStats } = this.db
+    await this.db.transaction('rw', [importBatches, historicalReps, historicalCounts, historicalStats, this.db.outbox], async () => {
       await this.touch('history')
-      await Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear()])
+      await Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear(), historicalStats.clear()])
     })
   }
 
@@ -441,6 +450,7 @@ export class DexiePracticeRepository implements PracticeRepository {
       importBatches: await this.db.importBatches.toArray(),
       historicalReps: await this.db.historicalReps.toArray(),
       historicalCounts: await this.db.historicalCounts.toArray(),
+      historicalStats: await this.db.historicalStats.toArray(),
     }))
   }
 
@@ -477,6 +487,7 @@ export class DexiePracticeRepository implements PracticeRepository {
         await this.db.importBatches.bulkAdd(data.importBatches)
         await this.db.historicalReps.bulkAdd(data.historicalReps)
         await this.db.historicalCounts.bulkAdd(data.historicalCounts)
+        await this.db.historicalStats.bulkAdd(data.historicalStats)
       }
       for (const p of missing) await this.touch(practiceKey(p.id))
       if (data.players.some((x) => !known.has(x.id))) await this.touch('roster')

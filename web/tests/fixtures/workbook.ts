@@ -35,12 +35,28 @@ export const OLD: Record<string, Value> = {
   A7: 1, D7: 3,
 }
 
-export function workbook(current = CURRENT, old: Record<string, Value> | null = OLD): Uint8Array {
-  const names = ['Stat Pass', ...(old ? ['Stat Pass Old'] : [])]
+/** Attacking in three situations, serving and short court. */
+export const OTHER: Record<string, Record<string, Value>> = {
+  'Attacking Stats': {
+    B3: 'TOTAL', C3: 'K', D3: 'E', E3: 'Att', J3: 'IN SYSTEM', K3: 'K', L3: 'E', M3: 'Att', N3: '#VALUE!',
+    A4: 'OH', B4: 'Avery', C4: 6, D4: 3, E4: 14, J4: 'Avery', K4: 5, L4: 1, M4: 8,
+    A6: 'MB', B6: 'Jo P', C6: 1, D6: 2, E6: 4, J6: 'Jo P', K6: 1, L6: 2, M6: 4,
+    B20: 'MED SYSTEM', C20: 'K', D20: 'E', E20: 'Att', J20: 'OUT SYSTEM', K20: 'K', L20: 'E', M20: 'Att',
+    B21: 'Avery', C21: 1, D21: 1, E21: 4, J21: 'Avery', L21: 1, M21: 2,
+    B23: 'Jo P', J23: 'Jo P',
+  },
+  'Serve Stats': { B2: 'Top Server', C2: 'A', D2: 'E', E2: 'S', B3: 'Avery', C3: 2, D3: 1, E3: 10, B4: 'Jo P', D4: 3, E4: 5 },
+  'Short Court': { B1: 'Name', C1: 'W', D1: 'L', G1: 46301, B2: 'Avery', C2: 3, D2: 1, G2: 'Avery/Jo P', B3: 'Jo P', C3: 1, D3: 3 },
+}
+
+export function workbook(current = CURRENT, old: Record<string, Value> | null = OLD, other: Record<string, Record<string, Value>> = {}): Uint8Array {
+  const extra = Object.entries(other)
+  const names = ['Stat Pass', ...(old ? ['Stat Pass Old'] : []), ...extra.map(([name]) => name)]
   return zipSync({
     'xl/workbook.xml': strToU8(`<workbook><sheets>${names.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`),
     'xl/_rels/workbook.xml.rels': strToU8(`<Relationships>${names.map((_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`),
     'xl/worksheets/sheet1.xml': sheet(current),
     ...(old ? { 'xl/worksheets/sheet2.xml': sheet(old) } : {}),
+    ...Object.fromEntries(extra.map(([, cells], i) => [`xl/worksheets/sheet${i + (old ? 3 : 2)}.xml`, sheet(cells)])),
   })
 }

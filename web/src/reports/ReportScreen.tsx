@@ -12,6 +12,7 @@ import type { PracticeRepository, ReportSettings } from '../storage/types'
 import { Filters } from './Filters'
 import { GradeBar } from './GradeBar'
 import { lowestFirst, lowestWithEvidence, scoreSessions, standing, writeFilter } from './passing'
+import { ReportTabs } from './StatsScreen'
 import { StandingTag } from './StandingTag'
 import { TargetsForm } from './TargetsForm'
 import { useReport } from './useReport'
@@ -35,7 +36,7 @@ export const signed = (value: number | null): string =>
 
 export function ReportScreen({ repository, query }: { repository: PracticeRepository; query: string }) {
   const { filter, report, error, reload } = useReport(repository, query)
-  const { canManage } = useTeam()
+  const { canManage, member } = useTeam()
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
   const head = (
     <PageHead title="Passing report">
@@ -77,6 +78,7 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
     <>
       {head}
       <main className="page wide">
+        <ReportTabs current="passing" />
         {note && <p className={note.bad ? 'alert' : 'note'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
         <Filters path="/reports" filter={filter} sessions={sessions} />
         {drafts > 0 && (
@@ -133,7 +135,7 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
         )}
         <section>
           <h2>Targets</h2>
-          <p>Set the averages you want and the report marks each passer. They stay on this device.</p>
+          <p>Set the averages you want and the report marks each passer. {member ? 'The whole team sees the same targets.' : 'They stay on this device.'}</p>
           {canManage ? <TargetsForm repository={repository} settings={settings} onSaved={reload} /> : <p>An admin sets the targets.</p>}
         </section>
       </main>

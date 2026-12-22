@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { workbook } from '../fixtures/workbook'
+import { CURRENT, OLD, OTHER, workbook } from '../fixtures/workbook'
 
 test('pastes a roster, imports the workbook once, and reports it', async ({ page, baseURL }) => {
   const outside: string[] = []
@@ -10,17 +10,18 @@ test('pastes a roster, imports the workbook once, and reports it', async ({ page
   await expect(page.getByRole('status')).toContainText('Added 2 players.')
 
   await page.goto('/#/import')
-  const file = { name: 'stats.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(workbook()) }
+  const file = { name: 'stats.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(workbook(CURRENT, OLD, OTHER)) }
   await page.locator('input[type=file]').setInputFiles(file)
   const save = page.getByRole('button', { name: /^Import \d+ reps/ })
   // "Jo" is too short to guess, so it is matched by hand.
-  await expect(page.getByRole('alert')).toContainText('left out: Jo.')
+  await expect(page.getByRole('alert')).toContainText('left out: Jo, Jo P.')
   await page.getByRole('combobox', { name: 'Jo', exact: true }).selectOption({ label: '7 Jordan Pike' })
-  await expect(page.getByTestId('plan')).toHaveText('5 reps with dates and 9 without.')
+  await page.getByRole('combobox', { name: 'Jo P', exact: true }).selectOption({ label: '7 Jordan Pike' })
+  await expect(page.getByTestId('plan')).toHaveText('5 passing reps with dates and 9 without.')
   await page.getByLabel('They are separate reps').check()
-  await expect(save).toHaveText('Import 21 reps')
+  await expect(save).toHaveText('Import 21 reps and other totals')
   await page.getByLabel('They are separate reps').uncheck()
-  await expect(save).toHaveText('Import 14 reps')
+  await expect(save).toHaveText('Import 14 reps and other totals')
   await save.click()
   await expect(page.getByRole('status')).toContainText('Imported 14 reps')
 
@@ -32,5 +33,16 @@ test('pastes a roster, imports the workbook once, and reports it', async ({ page
   await expect(page.getByText('Excel reps without a date are left out')).toBeVisible()
   await page.getByRole('link', { name: 'Avery Stone' }).click()
   await expect(page.locator('.sessions tbody tr')).toHaveCount(1)
+  await expect(page.getByRole('region', { name: 'Attacking' })).toContainText('6 kills and 3 errors in 14 attempts.')
+  await expect(page.getByRole('region', { name: 'Short court' })).toContainText('3–1')
+
+  await page.getByRole('link', { name: 'All players' }).click()
+  await page.getByRole('link', { name: 'Attacking' }).click()
+  await expect(page.getByRole('heading', { name: 'Attacking report' })).toBeVisible()
+  await expect(page.getByTestId('stats-total')).toContainText('.111')
+  await page.getByRole('link', { name: 'Serving' }).click()
+  await expect(page.locator('.stats-table tbody tr').first()).toContainText('90%')
+  await page.getByRole('link', { name: 'Short court' }).click()
+  await expect(page.getByTestId('answer')).toHaveText('Best record: Avery Stone, 3–1.')
   expect(outside).toEqual([])
 })

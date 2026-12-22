@@ -48,7 +48,7 @@ export async function bringPractices(
   const swap = <T extends { playerId: string }>(x: T): T => ({ ...x, playerId: ids.get(x.playerId) ?? x.playerId })
   const swapRep = (r: Reception | null) => (r ? swap(r) : null)
   const moved: BackupData = {
-    teams: [], players: added, importBatches: [], historicalReps: [], historicalCounts: [],
+    teams: [], players: added, importBatches: [], historicalReps: [], historicalCounts: [], historicalStats: [],
     practices: data.practices.filter((p) => chosen.has(p.id)),
     drills: drills.map((d) => ({ ...d, lineup: d.lineup.map(swap) })),
     receptions: data.receptions.filter((r) => drillIds.has(r.drillId)).map(swap),

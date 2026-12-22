@@ -65,7 +65,7 @@ test('answers who needs topspin reps, with evidence, filters and a player page',
   await expect(page.locator('.sessions tbody tr')).toHaveCount(2)
   await expect(card).toContainText('0.50')
   await expect(card).toContainText('0.50 below all passers combined.')
-  await page.getByRole('link', { name: 'All passers' }).click()
+  await page.getByRole('link', { name: 'All players' }).click()
   // Both pages have a Serve filter, so wait for the report before using it.
   await expect(page.getByRole('heading', { name: 'Passing report' })).toBeVisible()
 

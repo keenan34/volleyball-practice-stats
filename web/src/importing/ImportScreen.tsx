@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type ChangeEvent } from 'react'
 import { message, useLoad } from '../app/hooks'
 import { Confirm, PageHead } from '../app/ui'
-import type { Player, PracticeRepository } from '../storage/types'
+import type { Player, PracticeRepository, StatKind } from '../storage/types'
 import {
   buildHistory, duplicates, matchJersey, matchName, misfits, readPassing, sum, type Matches, type PassingWorkbook,
 } from './passing'
@@ -15,6 +15,12 @@ interface Opened {
 
 const total = (h: { reps: unknown[]; counts: Parameters<typeof sum>[0][] }) =>
   h.reps.length + h.counts.reduce((n, c) => n + sum(c), 0)
+
+function statText(stats: { kind: StatKind; total: number }[]): string {
+  const sumOf = (kind: StatKind) => stats.filter((s) => s.kind === kind).reduce((n, s) => n + s.total, 0).toLocaleString('en-US')
+  const players = stats.filter((s) => s.kind === 'short-court').length
+  return `Also ${sumOf('attack')} attacks, ${sumOf('serve')} serves and short court records for ${players} players.`
+}
 
 function MatchList({
   title, map, players, onChange,
@@ -51,7 +57,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
     if (!file) return
     try {
       const book = readPassing(readWorkbook(new Uint8Array(await file.arrayBuffer())))
-      const names = [...new Set(book.totals.map((t) => t.name))]
+      const names = [...new Set([...book.totals, ...book.stats].map((t) => t.name))]
       const jerseys = [...new Set(book.grades.map((g) => g.jersey))]
       setSeparate(false)
       setOpened({
@@ -70,7 +76,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
   const plan = useMemo(() => {
     if (!opened) return null
     const { book, matches, fileName } = opened
-    if (duplicates(matches)) return { problem: 'Two names or two numbers are matched to the same player.' }
+    if (duplicates(book, matches)) return { problem: 'Two names or two numbers are matched to the same player.' }
     const bad = misfits(book, matches)
     const included = !separate && bad.length === 0
     return { bad, included, history: buildHistory(book, matches, fileName, included) }
@@ -117,13 +123,14 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
               <strong>{total(data.history).toLocaleString('en-US')} reps</strong> from {data.history.batch.fileName}. Importing again
               replaces them, so nothing is counted twice.
             </p>
+            {data.history.stats.length > 0 && <p>{statText(data.history.stats)}</p>}
             <button onClick={() => setRemoving(true)}>Remove Excel history</button>
           </section>
         )}
         <section>
           <h2>Choose the workbook</h2>
           <p>
-            Reads passing from the Stat Pass and Stat Pass Old tabs. The file is read on this device and never
+            Reads passing, attacking, serving and short court totals. The file is read on this device and never
             uploaded. Add your <a href="#/roster">roster</a> first so names can be matched.
           </p>
           <label className="file">Choose Excel file<input type="file" accept=".xlsx" onChange={choose} /></label>
@@ -132,7 +139,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
           <>
             <section>
               <h2>Check the names</h2>
-              <MatchList title="Names in Stat Pass" map={opened.matches.names} players={players} onChange={(names) => set({ names })} />
+              <MatchList title="Names in the workbook" map={opened.matches.names} players={players} onChange={(names) => set({ names })} />
               {Object.keys(opened.matches.jerseys).length > 0 && (
                 <>
                   <h3>Numbers in Stat Pass Old</h3>
@@ -162,9 +169,10 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
                       </>
                     )}
                     <p data-testid="plan">
-                      {plan.history.reps.filter((r) => r.localDate).length} reps with dates and{' '}
+                      {plan.history.reps.filter((r) => r.localDate).length} passing reps with dates and{' '}
                       {total(plan.history) - plan.history.reps.filter((r) => r.localDate).length} without.
                     </p>
+                    {plan.history.stats.length > 0 && <p data-testid="stats-plan">{statText(plan.history.stats)}</p>}
                     {opened.book.issues.length > 0 && (
                       <>
                         <h3>Found in the sheet</h3>
@@ -172,7 +180,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
                       </>
                     )}
                     <button className="primary" disabled={total(plan.history) === 0} onClick={save}>
-                      Import {total(plan.history).toLocaleString('en-US')} reps
+                      Import {total(plan.history).toLocaleString('en-US')} reps{plan.history.stats.length > 0 && ' and other totals'}
                     </button>
                   </>
                 )}

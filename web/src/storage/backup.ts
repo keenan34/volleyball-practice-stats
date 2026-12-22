@@ -3,10 +3,10 @@ import { settingsProblem } from './settings'
 import { ValidationError, type BackupData } from './types'
 
 const FORMAT = 'volleyball-practice-stats'
-/** Version 2 added Excel history. Version 1 files still restore. */
-const VERSION = 2
-const TABLES = ['teams', 'players', 'practices', 'drills', 'receptions', 'changes', 'importBatches', 'historicalReps', 'historicalCounts'] as const
-const ADDED_IN_2: readonly string[] = ['importBatches', 'historicalReps', 'historicalCounts']
+/** Version 2 added Excel history and 3 its other stats. Older files still restore. */
+const VERSION = 3
+const TABLES = ['teams', 'players', 'practices', 'drills', 'receptions', 'changes', 'importBatches', 'historicalReps', 'historicalCounts', 'historicalStats'] as const
+const ADDED_IN: Partial<Record<(typeof TABLES)[number], number>> = { importBatches: 2, historicalReps: 2, historicalCounts: 2, historicalStats: 3 }
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -50,6 +50,11 @@ const VALID: Record<(typeof TABLES)[number], (r: Row) => boolean> = {
   historicalCounts: (r) =>
     text(r.batchId) && text(r.playerId) && isServeType(r.serveType) && text(r.sourceCell) &&
     [r.n0, r.n1, r.n2, r.n3].every((n) => Number.isInteger(n) && (n as number) >= 0),
+  historicalStats: (r) =>
+    text(r.batchId) && text(r.playerId) && text(r.sourceCell) &&
+    (r.kind === 'attack' ? ['in', 'medium', 'out'].includes(r.context as string) : ['serve', 'short-court'].includes(r.kind as string) && r.context === null) &&
+    [r.good, r.bad, r.total].every((n) => Number.isInteger(n) && (n as number) >= 0) &&
+    (r.good as number) + (r.bad as number) <= (r.total as number),
   changes: (r) =>
     text(r.receptionId) && text(r.drillId) && time(r.changedAt) &&
     ['create', 'correct', 'void', 'restore'].includes(r.action as string) &&
@@ -69,14 +74,15 @@ export function parseBackup(json: string): { exportedAt: string; data: BackupDat
   if (!isRow(file) || file.format !== FORMAT) {
     throw new ValidationError('This file is not a practice stats backup.')
   }
-  if (file.version !== 1 && file.version !== VERSION) {
+  const { version } = file
+  if (version !== 1 && version !== 2 && version !== VERSION) {
     throw new ValidationError('This backup was made by a newer version of the app. Update the app first.')
   }
   if (!isRow(file.data) || !time(file.exportedAt)) throw damaged('missing data')
 
   const ids = {} as Record<(typeof TABLES)[number], Set<string>>
   for (const table of TABLES) {
-    if (file.version === 1 && ADDED_IN_2.includes(table)) file.data[table] = []
+    if (version < (ADDED_IN[table] ?? 1)) file.data[table] = []
     const rows = file.data[table]
     if (!Array.isArray(rows)) throw damaged(`no ${table}`)
     ids[table] = new Set()
@@ -104,7 +110,7 @@ export function parseBackup(json: string): { exportedAt: string; data: BackupDat
   }
   if (
     data.importBatches.length > 1 ||
-    [...data.historicalReps, ...data.historicalCounts].some((r) => !ids.importBatches.has(r.batchId) || !ids.players.has(r.playerId))
+    [...data.historicalReps, ...data.historicalCounts, ...data.historicalStats].some((r) => !ids.importBatches.has(r.batchId) || !ids.players.has(r.playerId))
   ) {
     throw damaged('Excel history does not match')
   }

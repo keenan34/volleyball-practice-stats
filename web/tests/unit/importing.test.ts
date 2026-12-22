@@ -7,7 +7,10 @@ import { parseRoster } from '../../src/roster/parseRoster'
 import { parseBackup, serializeBackup } from '../../src/storage/backup'
 import { DexiePracticeRepository } from '../../src/storage/dexieRepository'
 import type { Player } from '../../src/storage/types'
-import { CURRENT, OLD, workbook } from '../fixtures/workbook'
+import Dexie from 'dexie'
+import { statsCsv } from '../../src/exports/statsCsv'
+import { efficiency, formatEfficiency, statRows, teamRow } from '../../src/reports/stats'
+import { CURRENT, OLD, OTHER, workbook } from '../fixtures/workbook'
 
 const player = (id: string, jersey: string, displayName: string, active = true): Player =>
   ({ id, jersey, displayName, active, teamId: 't', createdAt: '' })
@@ -52,7 +55,7 @@ describe('matching and combining', () => {
     expect(matchName('Jordan', [...PLAYERS, player('k', '9', 'Jordan Hale')])).toBeNull()
     expect(matchJersey('4', [player('x', '04', 'X')])).toBe('x')
     expect(matchJersey('4', [player('x', '4', 'X', false)])).toBeNull()
-    expect(duplicates({ names: { A: 'a', B: 'a' }, jerseys: {} })).toBe(true)
+    expect(duplicates(read(), { names: { Avery: 'a', Jo: 'a' }, jerseys: {} })).toBe(true)
   })
   it('counts the old tab once when it fits, or adds both when asked', () => {
     const book = read()
@@ -119,7 +122,62 @@ describe('stored history', () => {
     expect(await other.getHistory()).toEqual(await repo.getHistory())
     const v1 = JSON.parse(text)
     v1.version = 1
-    for (const t of ['importBatches', 'historicalReps', 'historicalCounts']) delete v1.data[t]
+    for (const t of ['importBatches', 'historicalReps', 'historicalCounts', 'historicalStats']) delete v1.data[t]
     expect(parseBackup(JSON.stringify(v1)).data.historicalReps).toEqual([])
+  })
+})
+
+describe('attacking, serving and short court', () => {
+  const FULL = { names: { Avery: 'a', Jo: 'j', 'Jo P': 'j' }, jerseys: MATCH.jerseys }
+  const full = (other = OTHER) => read(CURRENT, OLD, other)
+  const history = () => {
+    const h = buildHistory(full(), FULL, 'x', true)
+    const tag = <T,>(list: T[]) => list.map((s, i) => ({ ...s, id: String(i), batchId: 'b' }))
+    return { batch: { id: 'b', fileName: 'x', importedAt: '' }, reps: tag(h.reps), counts: tag(h.counts), stats: tag(h.stats) }
+  }
+
+  it('reads each table, treating blanks as zero and skipping empty rows', () => {
+    const { stats, issues } = full()
+    expect(issues.filter((i) => i.startsWith('Attacking'))).toEqual([])
+    expect(stats.map((s) => [s.sourceCell, s.name, s.kind, s.context, s.good, s.bad, s.total])).toEqual([
+      ['J4', 'Avery', 'attack', 'in', 5, 1, 8], ['J6', 'Jo P', 'attack', 'in', 1, 2, 4],
+      ['B21', 'Avery', 'attack', 'medium', 1, 1, 4], ['J21', 'Avery', 'attack', 'out', 0, 1, 2],
+      ['B3', 'Avery', 'serve', null, 2, 1, 10], ['B4', 'Jo P', 'serve', null, 0, 3, 5],
+      ['B2', 'Avery', 'short-court', null, 3, 1, 4], ['B3', 'Jo P', 'short-court', null, 1, 3, 4],
+    ])
+  })
+  it('reports totals that do not add up, and refuses impossible counts', () => {
+    const attack = OTHER['Attacking Stats']!
+    expect(full({ 'Attacking Stats': { ...attack, C4: 9 } }).issues).toContain('Attacking Stats: Avery’s total does not equal the three situations added together. Using the situations.')
+    expect(() => full({ 'Attacking Stats': { ...attack, K4: 20 } })).toThrow('more results than attempts')
+  })
+  it('never matches a first name to someone with the wrong surname initial', () => {
+    const list = [player('b', '7', 'Max Burns'), player('r', '1', 'Miles Reed'), player('e', '4', 'Quill Tran')]
+    expect(matchName('Max B', list)).toBe('b')
+    expect(matchName('Max R', list)).toBeNull()
+    expect(matchName('QT', list)).toBe('e')
+  })
+  it('allows two spellings of a player in different tabs, but not in one table', () => {
+    expect(duplicates(full(), FULL)).toBe(false)
+    expect(duplicates(full(), { ...FULL, names: { Avery: 'j', Jo: 'j', 'Jo P': 'j' } })).toBe(true)
+  })
+  it('scores and ranks players', () => {
+    const rows = statRows(history(), PLAYERS, 'attacking')
+    expect(rows.map((r) => [r.label, r.all, formatEfficiency(efficiency(r.all))])).toEqual([
+      ['Avery Stone', { good: 6, bad: 3, total: 14 }, '.214'], ['Jordan Pike', { good: 1, bad: 2, total: 4 }, '−.250'],
+    ])
+    expect(teamRow(rows).all).toEqual({ good: 7, bad: 5, total: 18 })
+    expect(formatEfficiency(1)).toBe('1.000')
+    expect(formatEfficiency(0)).toBe('.000')
+    expect(statsCsv('attacking', rows).trim().split('\r\n')).toHaveLength(5)
+  })
+  it('keeps totals that an older version downloaded without understanding them', async () => {
+    const name = `old-${crypto.randomUUID()}`
+    const old = new Dexie(name)
+    old.version(3).stores({ teams: 'id', bases: 'key', outbox: 'key' })
+    await old.table('bases').put({ key: 'history', data: { stats: history().stats } })
+    old.close()
+    const repo = new DexiePracticeRepository(name, true)
+    expect(await repo.db.historicalStats.count()).toBe(8)
   })
 })

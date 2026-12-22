@@ -157,13 +157,33 @@ export interface HistoricalCount extends GradeCounts {
   sourceCell: string
 }
 
+export type StatKind = 'attack' | 'serve' | 'short-court'
+export type AttackContext = 'in' | 'medium' | 'out'
+
+/** One player's totals from the sheet: kills, errors, attempts; aces, errors, serves; or wins, losses, games. */
+export interface HistoricalStat {
+  id: string
+  batchId: string
+  playerId: string
+  kind: StatKind
+  /** Only for attacks. */
+  context: AttackContext | null
+  good: number
+  bad: number
+  total: number
+  sourceCell: string
+}
+export type StatInput = Omit<HistoricalStat, 'id' | 'batchId'>
+
 export interface HistoryInput {
+  stats: StatInput[]
   fileName: string
   reps: Omit<HistoricalRep, 'id' | 'batchId'>[]
   counts: Omit<HistoricalCount, 'id' | 'batchId'>[]
 }
 
 export interface History {
+  stats: HistoricalStat[]
   batch: ImportBatch
   reps: HistoricalRep[]
   counts: HistoricalCount[]
@@ -179,6 +199,7 @@ export interface BackupData {
   importBatches: ImportBatch[]
   historicalReps: HistoricalRep[]
   historicalCounts: HistoricalCount[]
+  historicalStats: HistoricalStat[]
 }
 
 export interface RestoreResult {

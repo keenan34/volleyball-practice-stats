@@ -6,7 +6,7 @@ import { Offline, type CloudDoc, type CloudStore, type HistoryData, type Practic
 
 const EMPTY: BackupData = {
   teams: [], players: [], practices: [], drills: [], receptions: [], changes: [],
-  importBatches: [], historicalReps: [], historicalCounts: [],
+  importBatches: [], historicalReps: [], historicalCounts: [], historicalStats: [],
 }
 
 /** Runs only if nothing is recording into the practice. Returns false if something is. */
@@ -140,6 +140,7 @@ export class SyncEngine {
       if (key === 'history') {
         return plain({
           batches: await db.importBatches.toArray(), reps: await db.historicalReps.toArray(), counts: await db.historicalCounts.toArray(),
+          stats: await db.historicalStats.toArray(),
         })
       }
       const practice = await db.practices.get(idOf(key)!)
@@ -165,12 +166,13 @@ export class SyncEngine {
       return
     }
     if (key === 'history') {
-      const { batches, reps, counts } = value as HistoryData
-      check({ importBatches: batches, historicalReps: reps, historicalCounts: counts }, false)
-      await Promise.all([db.importBatches.clear(), db.historicalReps.clear(), db.historicalCounts.clear()])
+      const { batches, reps, counts, stats = [] } = value as HistoryData
+      check({ importBatches: batches, historicalReps: reps, historicalCounts: counts, historicalStats: stats }, false)
+      await Promise.all([db.importBatches.clear(), db.historicalReps.clear(), db.historicalCounts.clear(), db.historicalStats.clear()])
       await db.importBatches.bulkAdd(batches)
       await db.historicalReps.bulkAdd(reps)
       await db.historicalCounts.bulkAdd(counts)
+      await db.historicalStats.bulkAdd(stats)
       return
     }
     const id = idOf(key)!
@@ -202,7 +204,7 @@ function check(part: Partial<BackupData>, withPlayers = true): void {
   if (!withPlayers) {
     // Players live in another document, which may arrive later. Check everything else.
     const team = { id: 't', name: '', timeZone: '' }
-    const ids = new Set([...data.historicalReps, ...data.historicalCounts].map((r) => r.playerId))
+    const ids = new Set([...data.historicalReps, ...data.historicalCounts, ...data.historicalStats].map((r) => r.playerId))
     data.teams = [team]
     data.players = [...ids].map((id) => ({ id, teamId: 't', displayName: '', jersey: '', active: true, createdAt: '2026-01-01T00:00:00Z' }))
   }

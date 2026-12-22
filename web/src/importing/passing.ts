@@ -1,5 +1,6 @@
 import { isGrade, SERVE_LABEL, type Grade, type GradeCounts, type ServeType } from '../scoring/scoring'
 import { ValidationError, type HistoryInput, type Player } from '../storage/types'
+import { readStats, type SheetStat } from './totals'
 import type { Cell } from './xlsx'
 
 export interface SheetTotal {
@@ -20,6 +21,8 @@ export interface SheetGrade {
 export interface PassingWorkbook {
   totals: SheetTotal[]
   grades: SheetGrade[]
+  /** Attacking, serving and short court. */
+  stats: SheetStat[]
   /** Things in the sheet that do not add up. None of them change what is imported. */
   issues: string[]
 }
@@ -126,7 +129,7 @@ export function readPassing(sheets: Map<string, Cell[]>): PassingWorkbook {
   if (!current) throw new ValidationError('This workbook has no Stat Pass tab.')
   const totals = readTotals(current, issues)
   if (totals.length === 0) throw new ValidationError('The Stat Pass tab has no rows such as “Name (Floats)”.')
-  return { totals, grades: readGrades(find('stat pass old') ?? [], issues), issues }
+  return { totals, grades: readGrades(find('stat pass old') ?? [], issues), stats: readStats(find, issues), issues }
 }
 
 const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean)
@@ -136,12 +139,22 @@ const only = <T,>(list: T[]): T | null => (list.length === 1 ? list[0]! : null)
 export const matchJersey = (jersey: string, players: readonly Player[]): string | null =>
   only(players.filter((p) => p.active && plainNumber(p.jersey) === plainNumber(jersey)))?.id ?? null
 
-/** A whole-word match first, then a nickname sharing its first three letters. Only if unambiguous. */
+/**
+ * A whole-word match first, then initials, then a nickname sharing its first three letters. Only if
+ * unambiguous. In "Jo P" the last letter must fit the surname, so it never matches Jo Smith.
+ */
 export function matchName(name: string, players: readonly Player[]): string | null {
-  const wanted = words(name)
-  const active = players.filter((p) => p.active)
+  let wanted = words(name)
+  let active = players.filter((p) => p.active)
+  const initial = wanted.length > 1 && wanted.at(-1)!.replace('.', '').length === 1 ? wanted.at(-1)![0]! : null
+  if (initial) {
+    active = active.filter((p) => words(p.displayName).at(-1)?.startsWith(initial))
+    wanted = wanted.slice(0, -1)
+  }
   const exact = active.filter((p) => wanted.every((w) => words(p.displayName).includes(w)))
   if (exact.length > 0) return only(exact)?.id ?? null
+  const initials = active.filter((p) => words(p.displayName).map((w) => w[0]).join('') === wanted[0])
+  if (wanted[0]!.length > 1 && initials.length > 0) return only(initials)?.id ?? null
   const start = wanted[0]?.slice(0, 3) ?? ''
   if (start.length < 3) return null
   return only(active.filter((p) => words(p.displayName).some((w) => w.startsWith(start))))?.id ?? null
@@ -190,11 +203,19 @@ export function misfits(book: PassingWorkbook, m: Matches): string[] {
   return out
 }
 
-export function duplicates(m: Matches): boolean {
-  return [m.names, m.jerseys].some((map) => {
-    const ids = Object.values(map).filter(Boolean)
-    return new Set(ids).size !== ids.length
-  })
+/** Whether one table counts the same player twice. A player may be spelled differently in different tabs. */
+export function duplicates(book: PassingWorkbook, m: Matches): boolean {
+  const seen = new Set<string>()
+  const repeated = (table: string, id: string | null | undefined) => {
+    if (!id) return false
+    const k = `${table}/${id}`
+    return seen.size === seen.add(k).size
+  }
+  return (
+    Object.values(m.jerseys).some((id) => repeated('jersey', id)) ||
+    book.totals.some((t) => repeated(t.serveType, m.names[t.name])) ||
+    book.stats.some((s) => repeated(`${s.kind}/${s.context}`, m.names[s.name]))
+  )
 }
 
 /**
@@ -202,7 +223,7 @@ export function duplicates(m: Matches): boolean {
  * Otherwise stores both tabs in full.
  */
 export function buildHistory(book: PassingWorkbook, m: Matches, fileName: string, included: boolean): HistoryInput {
-  if (duplicates(m)) throw new ValidationError('Two names or two numbers are matched to the same player.')
+  if (duplicates(book, m)) throw new ValidationError('Two names or two numbers are matched to the same player.')
   if (included && misfits(book, m).length > 0) throw new ValidationError('The old tab does not fit inside the Stat Pass totals.')
   const { old, current } = tally(book, m)
   const reps = book.grades.flatMap(({ jersey, ...g }) => {
@@ -215,5 +236,9 @@ export function buildHistory(book: PassingWorkbook, m: Matches, fileName: string
     for (const n of KEYS) left[n] = t.counts[n] - before[n]
     return sum(left) > 0 ? [{ playerId: k.split('/')[0]!, serveType: t.serveType, ...left, sourceCell: t.sourceCell }] : []
   })
-  return { fileName, reps, counts }
+  const stats = book.stats.flatMap(({ name, ...s }) => {
+    const playerId = m.names[name]
+    return playerId ? [{ ...s, playerId }] : []
+  })
+  return { fileName, reps, counts, stats }
 }

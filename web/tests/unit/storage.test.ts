@@ -342,7 +342,7 @@ describe('backup', () => {
     }
     expect(() => parseBackup('not json')).toThrow(/not a practice stats backup/)
     expect(() => parseBackup('{}')).toThrow(/not a practice stats backup/)
-    expect(broken((f) => { f.version = 3 })).toThrow(/newer version/)
+    expect(broken((f) => { f.version = 4 })).toThrow(/newer version/)
     expect(broken((f) => { f.data.receptions[0].grade = 9 })).toThrow(/damaged/)
     expect(broken((f) => { f.data.receptions[0].playerId = 'x' })).toThrow(/damaged/)
     expect(broken((f) => { f.data.receptions[1].sequence = f.data.receptions[0].sequence })).toThrow(/damaged/)

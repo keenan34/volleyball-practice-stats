@@ -226,7 +226,7 @@ Let coach feedback set the order. Move M3 ahead of M2b if staff sharing matters 
 - [ ] Attacking. Record kill, error or continuation plus in-system, medium or out-of-system context. Compute `(kills − errors) / attempts`. Confirm the team’s context definitions.
 - [ ] Short court. Record participants, sides and one result per game. Derive wins, losses and partner history from those games.
 - [ ] Import Excel through a preview with column mapping, player matching, duplicate detection and a rejected-row report. Match by stable identity across tables because player order changes.
-- [ ] Reconcile `Attacking Stats` by context against the private totals. Recompute from K, E and Att. Flag formula errors and blanks for review.
+- [x] Import and report `Attacking Stats`, `Serve Stats` and `Short Court` totals. Attack contexts were reconciled with the sheet’s totals. Recording these in the app is still to do. Original requirement: reconcile `Attacking Stats` by context against the private totals. Recompute from K, E and Att. Flag formula errors and blanks for review.
 - [x] Import `Stat Pass` and `Stat Pass Old`. Done in the app under **Import Excel**: the file is read on the device, and importing again replaces the earlier import. When every old count fits inside the matching total, the old reps are counted once; the coach can choose to add the tabs together instead. Coach to confirm the overlap. Original requirement: import `Stat Pass Old` as individual grades. It is keyed by jersey number, mostly under dates, with one undated block. Get a jersey-to-player mapping, count from the grades rather than the typed totals, report differences and resolve overlap with `Stat Pass` first. Keep undated grades outside date-based trends.
 - [ ] Short-court history mixes pairs and trios. Do not derive partner history from win and loss totals.
 
@@ -241,7 +241,8 @@ The device keeps the working copy, so recording never waits for the network. `we
 - [x] Admin page: add, remove and change roles, and see who last changed what. Admins cannot remove themselves.
 - [x] Offline queue, lost replies, and two devices editing the same practice. Tested with two signed-in devices.
 - [x] Roster and Excel history uploaded by the owner's request. The owner reported that the coach's approval covers online storage.
-- [ ] Turn on Google sign-in in the Firebase console, release, and sign in on the iPad.
+- [x] Turn on Google sign-in and release.
+- [ ] Sign in with a real account on the iPad.
 - [ ] Seasons. Server-side backups need a billing account, so until then use **Backup** in the app.
 - [ ] Agree with staff on who may export data and how long to keep it.
 
@@ -272,7 +273,7 @@ Keep this section current across Claude Code and Codex sessions.
 | Item | Current state |
 |---|---|
 | Design | Nine-screen Figma flow with a single-rep demonstration |
-| Next task | Turn on Google sign-in, release M3 and sign in on the iPad |
+| Next task | Sign in on the iPad, add coaches, then the pilot |
 | Pilot assumptions | One recorder, landscape tablet, 0–3 passing scale |
 | Open questions | Grade definitions, color bands and sample-size limit, roster workflow, export access, video timing and retention |
 | Implementation evidence | 2026-12-22: M1 and the passing import are built. 75 unit tests and 16 Chrome browser tests pass; WebKit runs all but the offline and update tests. The real workbook was imported locally in Chrome and its team averages matched the sheet. The owner reported that the coach approved using real data on the device, and that M1a works on their iPad. Not yet done: M1b, M1c and the import on a physical iPad |
