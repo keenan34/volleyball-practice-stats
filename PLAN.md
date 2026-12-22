@@ -111,7 +111,7 @@ Keep M1 runnable without a server. Reuse the project’s current stack if one ex
 | Local data | IndexedDB through Dexie, with a service worker for the app shell | Add a durable queue for changes awaiting sync |
 | Scoring | Pure TypeScript functions with fixture tests | Reuse the same fixtures to verify server results |
 | Hosting | Firebase Hosting, deployed by GitHub Actions | Same address. Route `/api/**` to the server |
-| Server | No dependency for the drill pilot | FastAPI, PostgreSQL, SQLAlchemy and Alembic |
+| Server | No dependency for the drill pilot | Firestore and Firebase sign-in, chosen by the owner on 2026-12-22 in place of FastAPI and PostgreSQL. It keeps one copy of the scoring rules, needs no server and stays on the free tier |
 | Tests | Vitest, Playwright and a physical iPad check | Add pytest, database and permission tests |
 | Analytics and video | Counts, distributions and CSV | Python analysis and FFmpeg after export and video access are confirmed |
 
@@ -234,12 +234,16 @@ Let coach feedback set the order. Move M3 ahead of M2b if staff sharing matters 
 
 ### M3 — Shared staff access
 
-- [ ] Add the server and database behind the existing address, with a one-time upload of practices already on a device. Decide between Python and TypeScript first, since Python means keeping the scoring rules in two languages.
-- [ ] Add staff sign-in, team-scoped permissions and a coach-approved hosting location. Keep private roster files, credentials and videos out of version control and public demos.
-- [ ] Add an admin page for the head coach: invite and remove staff, set who can record, view or export, manage the shared roster and seasons, and restore a backup. Show who changed what.
-- [ ] Keep one recorder per drill initially. Queue writes offline. Send operation IDs and expected revisions to the server. Reject stale edits and offer reconciliation.
-- [ ] Start with practice creation, drill creation, batched rep changes, session retrieval, completion and summary endpoints. Test cross-team denial, reconnection and a lost acknowledgment.
-- [ ] Add backups and a restore test. Agree with staff on who may export data and how long to keep it.
+The device keeps the working copy, so recording never waits for the network. `web/src/cloud/sync.ts` uploads changes and downloads other devices' work. Each practice, the roster and the Excel history is one Firestore document with a version number, and a save based on an old version is refused, then combined and retried.
+
+- [x] Firestore behind the existing address, and a screen to add practices recorded before signing in.
+- [x] Staff-only access rules in `firestore.rules`, tested in `web/tests/rules`. Admins manage people, roster, targets and imports. Coaches record and view. Players have no login.
+- [x] Admin page: add, remove and change roles, and see who last changed what. Admins cannot remove themselves.
+- [x] Offline queue, lost replies, and two devices editing the same practice. Tested with two signed-in devices.
+- [x] Roster and Excel history uploaded by the owner's request. The owner reported that the coach's approval covers online storage.
+- [ ] Turn on Google sign-in in the Firebase console, release, and sign in on the iPad.
+- [ ] Seasons. Server-side backups need a billing account, so until then use **Backup** in the app.
+- [ ] Agree with staff on who may export data and how long to keep it.
 
 **Done when** an authorized second device sees exactly the saved totals after reconnect, and a user outside the team cannot access the session.
 
@@ -268,7 +272,7 @@ Keep this section current across Claude Code and Codex sessions.
 | Item | Current state |
 |---|---|
 | Design | Nine-screen Figma flow with a single-rep demonstration |
-| Next task | Load the roster and workbook on the iPad, then the pilot |
+| Next task | Turn on Google sign-in, release M3 and sign in on the iPad |
 | Pilot assumptions | One recorder, landscape tablet, 0–3 passing scale |
 | Open questions | Grade definitions, color bands and sample-size limit, roster workflow, export access, video timing and retention |
 | Implementation evidence | 2026-12-22: M1 and the passing import are built. 75 unit tests and 16 Chrome browser tests pass; WebKit runs all but the offline and update tests. The real workbook was imported locally in Chrome and its team averages matched the sheet. The owner reported that the coach approved using real data on the device, and that M1a works on their iPad. Not yet done: M1b, M1c and the import on a physical iPad |
