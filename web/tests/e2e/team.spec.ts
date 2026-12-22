@@ -51,7 +51,7 @@ test('a stranger sees nothing, and an admin lets a coach in', async ({ browser }
   await expect(coach.getByRole('link', { name: 'Account' })).toBeVisible()
   // Coaches cannot manage.
   await coach.goto('/#/team')
-  await expect(coach.getByRole('heading', { name: 'Account' })).toBeVisible()
+  await expect(coach.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
   await expect(coach.getByRole('region', { name: 'Roster' })).toHaveCount(0)
   await expect(coach.getByLabel('Roster text')).toHaveCount(0)
 
