@@ -67,6 +67,7 @@ export function HomeScreen({ repository, offline }: { repository: PracticeReposi
       </section>
       <footer className="muted">
         <p>{OFFLINE_TEXT[offline]}. Practices are stored only on this device, so export after every practice.</p>
+        <p>Version {__BUILD__}</p>
       </footer>
     </main>
   )

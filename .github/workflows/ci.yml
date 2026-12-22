@@ -83,6 +83,7 @@ jobs:
           name: site
           path: web/dist
       - run: npx playwright install --with-deps ${{ matrix.engine }}
+        timeout-minutes: 3 # Normally under a minute; a stuck download should fail fast.
       - run: npm run test:e2e -- --project=${{ matrix.project }}
       - uses: actions/upload-artifact@v7
         if: failure()
