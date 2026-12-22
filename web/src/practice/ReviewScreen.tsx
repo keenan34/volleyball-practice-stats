@@ -16,12 +16,12 @@ function Cells({ m }: { m: PassingMetrics }) {
   if (m.reps === 0) return <td className="none" colSpan={9}>No reps</td>
   return (
     <>
-      <td className="mean">{formatGrade(m.meanGrade)}</td>
-      <td className="count">{m.reps}</td>
+      <td className="mean" data-label="Average">{formatGrade(m.meanGrade)}</td>
+      <td className="count" data-label="Reps">{m.reps}</td>
       <td className="bar-cell"><GradeBar m={m} /></td>
-      <td>{m.n0}</td><td>{m.n1}</td><td>{m.n2}</td><td>{m.n3}</td>
-      <td>{formatRate(m.zeroRate)}</td>
-      <td>{formatRate(m.grade2PlusRate)}</td>
+      {GRADES.map((g) => <td key={g} data-label={`Grade ${g}`}>{m[`n${g}`]}</td>)}
+      <td className="extra">{formatRate(m.zeroRate)}</td>
+      <td className="extra">{formatRate(m.grade2PlusRate)}</td>
     </>
   )
 }
@@ -42,7 +42,7 @@ function DrillReport({ drill, reps, draft }: { drill: Drill; reps: Reception[]; 
         )}
       </header>
       <div className="table-scroll">
-        <table>
+        <table className="cards review-table">
           <thead>
             <tr>
               <th scope="col">Passer</th><th scope="col">Serve</th>

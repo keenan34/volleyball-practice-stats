@@ -73,7 +73,7 @@ export function PlayerScreen({
             <section>
               <h2>By practice</h2>
               <div className="table-scroll">
-                <table className="sessions">
+                <table className="sessions cards">
                   <thead>
                     <tr>
                       <th scope="col">Practice</th>
@@ -91,8 +91,8 @@ export function PlayerScreen({
                         {serves.map((s) => {
                           const m = scoreSessions([session], { playerId, serveType: s })
                           return m.meanGrade === null
-                            ? <td key={s} className="none" colSpan={2}>No reps</td>
-                            : [<td key={s} className="mean">{formatGrade(m.meanGrade)}</td>, <td key={`${s}n`} className="count">{m.reps}</td>]
+                            ? <td key={s} className="none" colSpan={2} data-label={SERVE_LABEL[s]}>No reps</td>
+                            : [<td key={s} className="mean" data-label={SERVE_LABEL[s]}>{formatGrade(m.meanGrade)}</td>, <td key={`${s}n`} className="count" data-label="Reps">{m.reps}</td>]
                         })}
                       </tr>
                     ))}

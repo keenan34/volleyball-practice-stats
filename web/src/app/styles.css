@@ -182,6 +182,9 @@ button.link { min-height: 44px; padding: 0; background: none; text-decoration: u
 .with-photo .page-head-in { position: relative; min-height: 168px; padding-left: calc(3rem + 168px); }
 .portrait { position: absolute; left: 1.5rem; bottom: 0; width: 168px; height: 168px; object-fit: cover; }
 
+/* Phones show a last name under each number, where the full name does not fit. */
+.surname, .phone-only { display: none; }
+
 /* Recording: home whites by default, away blacks for topspin */
 .live {
   --field: var(--white); --ink: var(--black); --soft: var(--steel); --head: var(--black);
@@ -375,5 +378,74 @@ dialog::backdrop { background: rgb(0 0 0 / 65%); }
   .log { position: absolute; inset: 0; width: auto; z-index: 1; }
   .last { font-size: 1.2rem; }
   .strip button { min-width: 84px; }
+}
+
+/* Phones */
+@media (max-width: 620px) {
+  .page { padding-inline: 1rem; }
+  .page-head-in { padding: calc(0.4rem + env(safe-area-inset-top)) 1rem 0.9rem; }
+  .wordmark { display: inline-flex; align-items: center; min-height: 40px; }
+  .page-head h1 { font-size: 2.5rem; }
+  .page-head nav { gap: 6px; }
+  .page-head nav :is(a, button) { min-height: 44px; padding: 0 0.75rem; font-size: 0.92rem; }
+  .with-photo .page-head-in { min-height: 0; padding-left: 1rem; padding-right: calc(1.6rem + 116px); }
+  .portrait { right: 0.6rem; width: 116px; height: 116px; }
+  h2 { font-size: 1.7rem; }
+  .answer { font-size: 1.6rem; }
+  .go { display: none; }
+  .wide-only { display: none; }
+  .phone-only { display: inline; font-size: 1.5rem; line-height: 1; }
+
+  .report-tabs { gap: 0; }
+  .report-tabs a { flex: 1 0 auto; min-height: 48px; padding: 0 0.2rem; font-size: clamp(0.9rem, 4.3vw, 1.2rem); }
+
+  .lineup button { padding: 0; }
+  .photo-pick .face { width: 48px; height: 48px; }
+  .player-form { display: grid; grid-template-columns: auto 3.6rem minmax(0, 1fr); gap: 6px 8px; padding-bottom: 10px; border-bottom: 1px solid var(--chalk); }
+  .player-form .number { padding-inline: 0; }
+  .player-form > button { grid-column: 2 / -1; min-height: 44px; }
+  .player-form > button:not(.primary) { justify-self: start; padding: 0; background: none; text-decoration: underline; text-underline-offset: 4px; font-weight: 550; }
+  .masthead-in { padding-inline: 1rem; }
+  .player-form .alert { grid-column: 1 / -1; }
+
+  /* Each table row becomes a card with its headings beside the numbers, so nothing is off the side. */
+  .cards, .cards :is(tbody, tfoot) { display: block; }
+  .cards thead { display: none; } /* Every number carries its own heading instead. */
+  .cards tr { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0.55rem 0.5rem; padding: 0.8rem 0; border-top: 1px solid #d3d4d8; }
+  .cards tbody:first-of-type tr:first-child { border-top: 0; }
+  .cards tfoot tr { padding: 0.9rem 0.8rem; border: 0; }
+  .cards tr > :is(th, td) { grid-column: span 3; display: block; width: auto; padding: 0; text-align: left; white-space: normal; }
+  .cards tr > th { grid-column: 1 / -1; }
+  .cards [data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.15rem; font: 500 0.78rem/1.2 'Archivo Variable', sans-serif; color: var(--steel); }
+  .cards tfoot [data-label]::before { color: #b4b5bb; }
+  .cards.passers-table tr > th + td, .cards.sessions tr > th + td, .passers-table.stats-table tr > th + td.none, .sessions.cards tr > .none, .passers-table.stats-table td { text-align: left; }
+  .passers-table td .tag { margin-left: 0; }
+  .cards .count { font-size: 1.05rem; }
+  .cards .blank { display: none; }
+
+  .players-table tr > td:nth-of-type(-n + 2) { grid-column: span 6; }
+  .players-table tr > td:nth-of-type(n + 3), .serving-table tr > td, .attacking-table tr > td:nth-of-type(n + 5) { grid-column: span 4; }
+  .players-table tfoot tr > td { grid-column: span 3 !important; }
+  .passing-table .bar-cell { grid-column: span 6; align-self: end; width: auto; }
+  .passing-table .bar { width: 100%; }
+  .passing-table .none, .passing-table .gap { grid-column: 1 / -1; }
+  .passing-table .gap { display: flex; gap: 0.6rem; align-items: baseline; }
+  .sessions.cards .none { grid-column: span 6; }
+
+  .review-table tbody, .review-table tfoot { padding: 0.8rem 0; border-top: 2px solid var(--black); }
+  .review-table tfoot { padding: 0.8rem; }
+  .review-table tbody tr, .review-table tfoot tr { padding: 0.35rem 0; border: 0; align-items: center; }
+  .cards .bar-cell { min-width: 0; }
+  .review-table .bar-cell { grid-column: span 3; }
+  .review-table .bar { width: 100%; }
+  .review-table .none { grid-column: span 9; }
+  .review-table .extra { display: none; }
+
+  .passer { flex-basis: 54px; grid-template-columns: 78px repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .passer .jersey { grid-area: 1 / 1; width: 100%; height: 100%; align-items: start; padding-top: 2px; font-size: 1.75rem; }
+  .passer-name { grid-area: 1 / 1; display: block; align-self: end; z-index: 1; padding: 0 3px 4px; text-align: center; pointer-events: none; }
+  .passer-name > :not(.surname) { display: none; }
+  .surname { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.74rem; line-height: 1.15; color: var(--field); }
+  .save-state { font-size: 0.8rem; line-height: 1.25; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

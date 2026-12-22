@@ -96,7 +96,7 @@ export function NewDrillScreen({
                   <strong>{name}</strong>
                   <button aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
                   <button aria-label={`Move ${name} down`} disabled={i === lineup.length - 1} onClick={() => move(i, 1)}>↓</button>
-                  <button aria-label={`Remove ${name}`} onClick={() => setChosen(lineup.filter((x) => x !== id))}>Remove</button>
+                  <button aria-label={`Remove ${name}`} onClick={() => setChosen(lineup.filter((x) => x !== id))}><span className="wide-only">Remove</span><span className="phone-only" aria-hidden="true">×</span></button>
                 </li>
               )
             })}

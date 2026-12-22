@@ -98,6 +98,7 @@ function LiveGrid({
                 <Jersey number={jersey} label={label} />
                 <div className="passer-name">
                   <strong>{label}</strong>
+                  <b className="surname" aria-hidden="true">{label.split(' ').at(-1)}</b>
                   <span>{m.meanGrade === null ? 'No reps' : `${m.meanGrade.toFixed(2)} avg, ${repCount(m.reps)}`}</span>
                 </div>
                 {GRADES.map((grade) => {

@@ -8,7 +8,7 @@ import { efficiency, formatEfficiency, statRows, teamRow, type StatRow } from '.
 import { ReportTabs } from './StatsScreen'
 import { useReport } from './useReport'
 
-const None = () => <td className="none">–</td>
+const None = ({ label }: { label: string }) => <td className="none" data-label={label}>–</td>
 
 /** The roster, with everyone's main numbers. */
 export function PlayersScreen({ repository }: { repository: PracticeRepository }) {
@@ -34,7 +34,7 @@ export function PlayersScreen({ repository }: { repository: PracticeRepository }
           {canManage && <> <a href="#/team">Edit the roster</a></>}
         </p>
         <div className="table-scroll">
-          <table className="passers-table stats-table">
+          <table className="passers-table stats-table cards players-table">
             <thead>
               <tr>
                 <th scope="col">Player</th>
@@ -52,15 +52,15 @@ export function PlayersScreen({ repository }: { repository: PracticeRepository }
                     </th>
                     {SERVE_TYPES.map((t) => {
                       const m = passing.get(p.id)?.[t]
-                      return !m || m.meanGrade === null ? <None key={t} /> : (
-                        <td key={t} className="count">
+                      return !m || m.meanGrade === null ? <None key={t} label={SERVE_LABEL[t]} /> : (
+                        <td key={t} className="count" data-label={SERVE_LABEL[t]}>
                           {formatGrade(m.meanGrade)}<StandingTag value={standing(m, settings.targets[t], settings.minReps)} />
                         </td>
                       )
                     })}
-                    {a ? <td className="count">{formatEfficiency(efficiency(a.all))}</td> : <None />}
-                    {s ? <td className="count">{formatEfficiency(efficiency(s.all))}</td> : <None />}
-                    {c ? <td className="count">{c.all.good}–{c.all.bad}</td> : <None />}
+                    {a ? <td className="count" data-label="Attacking">{formatEfficiency(efficiency(a.all))}</td> : <None label="Attacking" />}
+                    {s ? <td className="count" data-label="Serving">{formatEfficiency(efficiency(s.all))}</td> : <None label="Serving" />}
+                    {c ? <td className="count" data-label="Short court">{c.all.good}–{c.all.bad}</td> : <None label="Short court" />}
                   </tr>
                 )
               })}
@@ -68,10 +68,10 @@ export function PlayersScreen({ repository }: { repository: PracticeRepository }
             <tfoot>
               <tr>
                 <th scope="row">Team</th>
-                {SERVE_TYPES.map((t) => <td key={t} className="count">{formatGrade(scoreSessions(chosen, { serveType: t }).meanGrade)}</td>)}
-                <td className="count">{formatEfficiency(efficiency(teamRow(attackRows).all))}</td>
-                <td className="count">{formatEfficiency(efficiency(teamRow(serveRows).all))}</td>
-                <td />
+                {SERVE_TYPES.map((t) => <td key={t} className="count" data-label={SERVE_LABEL[t]}>{formatGrade(scoreSessions(chosen, { serveType: t }).meanGrade)}</td>)}
+                <td className="count" data-label="Attacking">{formatEfficiency(efficiency(teamRow(attackRows).all))}</td>
+                <td className="count" data-label="Serving">{formatEfficiency(efficiency(teamRow(serveRows).all))}</td>
+                <td className="blank" />
               </tr>
             </tfoot>
           </table>

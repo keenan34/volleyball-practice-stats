@@ -31,19 +31,20 @@ const HEADS: Record<StatView, string[]> = {
   'short-court': ['Win rate', 'Wins', 'Losses', 'Games'],
 }
 
-const Situation = ({ t }: { t: Tally }) =>
-  t.total === 0 ? <td className="none">None</td> : <td className="count">{formatEfficiency(efficiency(t))}<small> of {t.total}</small></td>
+const Situation = ({ t, label }: { t: Tally; label: string }) =>
+  t.total === 0 ? <td className="none" data-label={label}>None</td> : <td className="count" data-label={label}>{formatEfficiency(efficiency(t))}<small> of {t.total}</small></td>
 
 function Cells({ view, row, minReps }: { view: StatView; row: Pick<StatRow, 'all' | 'by'>; minReps: number | null }) {
   const t = row.all
+  const heads = HEADS[view]
   return (
     <>
-      <td className="mean">{view === 'short-court' ? formatPercent(goodRate(t)) : formatEfficiency(efficiency(t))}</td>
-      <td className="count">{t.good}</td>
-      <td className="count">{t.bad}</td>
-      <td className="count">{t.total}{minReps !== null && view !== 'short-court' && t.total < minReps && <small className="limited">Limited evidence</small>}</td>
-      {view === 'attacking' && CONTEXTS.map(({ context }) => <Situation key={context} t={row.by[context]} />)}
-      {view === 'serving' && <><td className="count">{formatPercent(inRate(t))}</td><td className="count">{formatPercent(goodRate(t))}</td></>}
+      <td className="mean" data-label={heads[0]}>{view === 'short-court' ? formatPercent(goodRate(t)) : formatEfficiency(efficiency(t))}</td>
+      <td className="count" data-label={heads[1]}>{t.good}</td>
+      <td className="count" data-label={heads[2]}>{t.bad}</td>
+      <td className="count" data-label={heads[3]}>{t.total}{minReps !== null && view !== 'short-court' && t.total < minReps && <small className="limited">Limited evidence</small>}</td>
+      {view === 'attacking' && CONTEXTS.map(({ context, label }) => <Situation key={context} label={label} t={row.by[context]} />)}
+      {view === 'serving' && <><td className="count" data-label={heads[4]}>{formatPercent(inRate(t))}</td><td className="count" data-label={heads[5]}>{formatPercent(goodRate(t))}</td></>}
     </>
   )
 }
@@ -88,7 +89,7 @@ export function StatsScreen({ repository, view }: { repository: PracticeReposito
             )}
             <p className="quiet">Totals from the Excel workbook, best first. They have no dates. {text.how}</p>
             <div className="table-scroll">
-              <table className="passers-table stats-table">
+              <table className={`passers-table stats-table cards ${view}-table`}>
                 <thead><tr><th scope="col">Player</th>{HEADS[view].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
                 <tbody>
                   {rows.map((r) => (

@@ -18,11 +18,11 @@ import { TargetsForm } from './TargetsForm'
 import { useReport } from './useReport'
 
 function ServeCells({ m, serve, settings }: { m: PassingMetrics; serve: ServeType; settings: ReportSettings | null }) {
-  if (m.meanGrade === null) return <td className="none" colSpan={3}>No reps</td>
+  if (m.meanGrade === null) return <td className="none" colSpan={3} data-label={SERVE_LABEL[serve]}>No reps</td>
   return (
     <>
-      <td className="mean">{formatGrade(m.meanGrade)}</td>
-      <td className="count">{m.reps}</td>
+      <td className="mean" data-label={SERVE_LABEL[serve]}>{formatGrade(m.meanGrade)}</td>
+      <td className="count" data-label="Reps">{m.reps}</td>
       <td className="bar-cell">
         <GradeBar m={m} />
         {settings && <StandingTag value={standing(m, settings.targets[serve], settings.minReps)} />}
@@ -100,7 +100,7 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
             </p>
             {hidden && <p className="quiet">Excel reps without a date are left out while a date is chosen.</p>}
             <div className="table-scroll">
-              <table className="passers-table">
+              <table className="passers-table cards passing-table">
                 <thead>
                   <tr>
                     <th scope="col">Passer</th>
@@ -118,7 +118,7 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
                         <a href={`#/reports/${r.playerId}${writeFilter(filter)}`}><Jersey number={r.jersey} label={r.label} />{r.label}</a>
                       </th>
                       {serves.map((s) => <ServeCells key={s} m={r[s]} serve={s} settings={settings} />)}
-                      {serves.length === 2 && <td className="count">{signed(r.difference)}</td>}
+                      {serves.length === 2 && <td className="count gap" data-label="Float minus topspin">{signed(r.difference)}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -126,7 +126,7 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
                   <tr data-testid="report-total">
                     <th scope="row">Team</th>
                     {serves.map((s) => <ServeCells key={s} m={team[s]} serve={s} settings={null} />)}
-                    {serves.length === 2 && <td className="count">{signed(floatTopspinDifference(team.float, team.topspin))}</td>}
+                    {serves.length === 2 && <td className="count gap" data-label="Float minus topspin">{signed(floatTopspinDifference(team.float, team.topspin))}</td>}
                   </tr>
                 </tfoot>
               </table>
