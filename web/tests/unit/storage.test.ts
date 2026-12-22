@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DrillRecorder } from '../../src/practice/recorder'
 import { repCsv, repCsvFilename, csvField, plainText } from '../../src/exports/repCsv'
+import { backupFilename, parseBackup, serializeBackup } from '../../src/storage/backup'
 import { DexiePracticeRepository } from '../../src/storage/dexieRepository'
 import { StaleRevisionError, ValidationError, type Operation, type PracticeBundle } from '../../src/storage/types'
 import type { Grade } from '../../src/scoring/scoring'
@@ -191,5 +192,165 @@ describe('rep CSV', () => {
     expect(one).toContain('2026-12-15')
     expect(one).toContain(start.practice.id)
     expect(one).not.toBe(repCsvFilename(start, new Date('2026-12-15T22:00:00.002Z')))
+  })
+})
+
+describe('corrections', () => {
+  const ops = async () => {
+    const r = recorder()
+    await r.record(A, 3)
+    await r.record(B, 0)
+    return r
+  }
+  it('corrects an older rep, keeps its place, and Undo still removes the latest', async () => {
+    const r = await ops()
+    const [first] = r.getState().reps
+    await r.correct([first!.id], { playerId: B, grade: 1, serveType: 'topspin' })
+    await r.undo()
+    const { receptions } = await load()
+    expect(receptions[0]).toMatchObject({ playerId: B, grade: 1, serveType: 'topspin', sequence: 1, revision: 2, voidedAt: null })
+    expect(receptions[1]!.voidedAt).not.toBeNull()
+    const history = await repo.history(first!.id)
+    expect(history.map((c) => c.action)).toEqual(['create', 'correct'])
+    expect(history[1]!.before).toMatchObject({ playerId: A, grade: 3 })
+  })
+  it('keeps a correction when the original create is retried late', async () => {
+    const op = createOp()
+    await repo.apply(op)
+    const fix: Operation = {
+      kind: 'correct', operationId: crypto.randomUUID(), at: op.at,
+      targets: [{ receptionId: op.reception.id, expectedRevision: 1 }], patch: { grade: 0 },
+    }
+    await repo.apply(fix)
+    expect(await repo.apply(op)).toBe('duplicate')
+    expect(await repo.apply(fix)).toBe('duplicate')
+    expect((await load()).receptions[0]).toMatchObject({ grade: 0, revision: 2 })
+  })
+  it('writes nothing when a correction changes nothing', async () => {
+    const r = await ops()
+    await r.correct([r.getState().reps[0]!.id], { grade: 3 })
+    expect(await repo.db.changes.count()).toBe(2)
+  })
+  it('restores a removed rep', async () => {
+    const r = await ops()
+    await r.undo()
+    await r.restore(r.getState().reps[1]!.id)
+    expect((await load()).receptions[1]).toMatchObject({ voidedAt: null, revision: 3 })
+    expect(r.getState().lastEntry).toMatchObject({ playerId: B })
+  })
+  it('fixes the serve type of the last reps as one action', async () => {
+    const r = recorder()
+    for (const g of [3, 2, 1, 0] as Grade[]) await r.record(A, g)
+    await r.changeServeOfLast(3, 'topspin')
+    const saved = await load()
+    expect(saved.receptions.map((x) => x.serveType)).toEqual(['float', 'topspin', 'topspin', 'topspin'])
+    expect(saved.drills[0]!.selectedServeType).toBe('topspin')
+    const fixes = (await repo.db.changes.toArray()).filter((c) => c.action === 'correct')
+    expect(fixes).toHaveLength(3)
+    expect(new Set(fixes.map((c) => c.groupId)).size).toBe(1)
+  })
+  it('changes none of a group when one rep is stale', async () => {
+    await ops()
+    const reps = (await load()).receptions
+    await expect(repo.apply({
+      kind: 'correct', operationId: crypto.randomUUID(), at: new Date().toISOString(), patch: { serveType: 'topspin' },
+      targets: [{ receptionId: reps[0]!.id, expectedRevision: 1 }, { receptionId: reps[1]!.id, expectedRevision: 9 }],
+    })).rejects.toBeInstanceOf(StaleRevisionError)
+    expect((await load()).receptions.every((x) => x.serveType === 'float')).toBe(true)
+    expect(await repo.db.changes.count()).toBe(2)
+  })
+  it.each([{ grade: 7 }, { serveType: 'jump' }, { playerId: 'stranger' }])('rejects %o', async (patch) => {
+    const op = createOp()
+    await repo.apply(op)
+    await expect(repo.apply({
+      kind: 'correct', operationId: crypto.randomUUID(), at: op.at,
+      targets: [{ receptionId: op.reception.id, expectedRevision: 1 }], patch: patch as never,
+    })).rejects.toBeInstanceOf(ValidationError)
+  })
+})
+
+describe('practice lifecycle', () => {
+  it('keeps drills separate and in order', async () => {
+    await recorder().record(A, 3)
+    for (const name of ['Second', 'Third']) {
+      const d = await repo.addDrill(start.practice.id, { drillName: name, playerIds: [B], serveType: 'float' })
+      await new DrillRecorder(repo, d, []).record(B, 2)
+    }
+    const saved = await load()
+    expect(saved.drills.map((d) => d.name)).toEqual(['Serve receive', 'Second', 'Third'])
+    expect(saved.drills.map((d) => saved.receptions.filter((x) => x.drillId === d.id).length)).toEqual([1, 1, 1])
+  })
+  it('reopens a finished practice for changes', async () => {
+    await repo.finishPractice(start.practice.id)
+    await expect(repo.addDrill(start.practice.id, { drillName: 'X', playerIds: [A], serveType: 'float' })).rejects.toBeInstanceOf(ValidationError)
+    await repo.reopenPractice(start.practice.id)
+    await recorder().record(A, 1)
+    expect(await load()).toMatchObject({ practice: { status: 'draft', finishedAt: null }, receptions: [{ grade: 1 }] })
+  })
+  it('discards only an unfinished practice, and leaves others alone', async () => {
+    await recorder().record(A, 1)
+    const other = await repo.createPractice({ localDate: '2026-12-16', drillName: 'Other', playerIds: [A], serveType: 'float' })
+    await new DrillRecorder(repo, other.drills[0]!, []).record(A, 2)
+    await repo.finishPractice(other.practice.id)
+    await expect(repo.discardPractice(other.practice.id)).rejects.toBeInstanceOf(ValidationError)
+    await repo.discardPractice(start.practice.id)
+    expect(await repo.getPractice(start.practice.id)).toBeNull()
+    expect([await repo.db.receptions.count(), await repo.db.changes.count(), await repo.db.drills.count()]).toEqual([1, 1, 1])
+  })
+})
+
+describe('backup', () => {
+  const fill = async () => {
+    const r = recorder()
+    await r.record(A, 3)
+    await r.record(B, 0)
+    await r.correct([r.getState().reps[0]!.id], { grade: 1 })
+    await r.undo()
+    return repo.exportData()
+  }
+  const fresh = async () => {
+    const other = new DexiePracticeRepository(`test-${crypto.randomUUID()}`)
+    await other.initialize()
+    return other
+  }
+  it('restores onto a new device exactly, with voids, history and lineups', async () => {
+    const data = await fill()
+    const other = await fresh()
+    expect(await other.restoreData(parseBackup(serializeBackup(data)).data)).toEqual({ added: 1, kept: 0 })
+    expect(await other.exportData()).toEqual(data)
+  })
+  it('adds missing practices and never overwrites one already here', async () => {
+    const data = await fill()
+    await repo.db.practices.update(start.practice.id, { localDate: '2026-01-01' })
+    expect(await repo.restoreData(data)).toEqual({ added: 0, kept: 1 })
+    expect((await load()).practice.localDate).toBe('2026-01-01')
+    expect(await repo.db.receptions.count()).toBe(2)
+  })
+  it('keeps a roster the coach already entered', async () => {
+    const data = await fill()
+    const other = await fresh()
+    await other.addPlayer({ displayName: 'New here', jersey: '5' })
+    await other.restoreData(data)
+    expect((await other.listPlayers()).map((p) => p.displayName)).toContain('New here')
+  })
+  it('refuses damaged or foreign files', async () => {
+    const good = JSON.parse(serializeBackup(await fill()))
+    const broken = (change: (f: typeof good) => void) => {
+      const copy = structuredClone(good)
+      change(copy)
+      return () => parseBackup(JSON.stringify(copy))
+    }
+    expect(() => parseBackup('not json')).toThrow(/not a practice stats backup/)
+    expect(() => parseBackup('{}')).toThrow(/not a practice stats backup/)
+    expect(broken((f) => { f.version = 2 })).toThrow(/newer version/)
+    expect(broken((f) => { f.data.receptions[0].grade = 9 })).toThrow(/damaged/)
+    expect(broken((f) => { f.data.receptions[0].playerId = 'x' })).toThrow(/damaged/)
+    expect(broken((f) => { f.data.receptions[1].sequence = f.data.receptions[0].sequence })).toThrow(/damaged/)
+    expect(broken((f) => { f.data.drills = [] })).toThrow(/damaged/)
+    expect(broken((f) => { f.data.practices.push(f.data.practices[0]) })).toThrow(/damaged/)
+    expect(broken((f) => { delete f.data.changes })).toThrow(/damaged/)
+  })
+  it('uses a filename that the repository ignores', () => {
+    expect(backupFilename(new Date('2026-12-22T20:00:00.001Z'))).toBe('practice-stats-backup_20261222T200000001Z.json')
   })
 })

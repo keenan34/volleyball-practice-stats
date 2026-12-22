@@ -40,6 +40,8 @@ export interface Drill {
   lineup: LineupEntry[]
   selectedServeType: ServeType
   status: 'active' | 'finished'
+  /** Order within the practice. Missing on drills made before M1b, which were always first. */
+  position?: number
 }
 
 export interface Reception {
@@ -59,20 +61,32 @@ export interface Change {
   id: string
   receptionId: string
   drillId: string
-  action: 'create' | 'void'
+  action: 'create' | 'correct' | 'void' | 'restore'
   before: Reception | null
   after: Reception
   changedAt: string
+  /** Shared by every rep changed in one action. */
+  groupId?: string
 }
+
+export type Correction = Partial<Pick<Reception, 'playerId' | 'serveType' | 'grade'>>
 
 export type Operation =
   | { kind: 'create'; operationId: string; at: string; reception: Reception }
   | {
-      kind: 'void'
+      kind: 'void' | 'restore'
       operationId: string
       at: string
       receptionId: string
       expectedRevision: number
+    }
+  | {
+      kind: 'correct'
+      operationId: string
+      at: string
+      /** Several reps share one correction when a forgotten serve switch is fixed. */
+      targets: { receptionId: string; expectedRevision: number }[]
+      patch: Correction
     }
   | { kind: 'set-serve'; operationId: string; at: string; drillId: string; serveType: ServeType }
 
@@ -89,11 +103,29 @@ export interface PracticeListItem {
   activeReps: number
 }
 
-export interface NewPractice {
-  localDate: string
+export interface NewDrill {
   drillName: string
   playerIds: string[]
   serveType: ServeType
+}
+
+export interface NewPractice extends NewDrill {
+  localDate: string
+}
+
+export interface BackupData {
+  teams: Team[]
+  players: Player[]
+  practices: Practice[]
+  drills: Drill[]
+  receptions: Reception[]
+  changes: Change[]
+}
+
+export interface RestoreResult {
+  added: number
+  /** Practices already on this device. They are never overwritten. */
+  kept: number
 }
 
 /** The screens depend on this contract only, so a synced version can replace it later. */
@@ -109,7 +141,14 @@ export interface PracticeRepository {
   createPractice(input: NewPractice): Promise<PracticeBundle>
   getPractice(id: string): Promise<PracticeBundle | null>
   apply(operation: Operation): Promise<'applied' | 'duplicate'>
+  history(receptionId: string): Promise<Change[]>
+  addDrill(practiceId: string, input: NewDrill): Promise<Drill>
   finishPractice(id: string): Promise<void>
+  reopenPractice(id: string): Promise<void>
+  /** Permanently deletes an unfinished practice and everything in it. */
+  discardPractice(id: string): Promise<void>
+  exportData(): Promise<BackupData>
+  restoreData(data: BackupData): Promise<RestoreResult>
 }
 
 export class ValidationError extends Error {

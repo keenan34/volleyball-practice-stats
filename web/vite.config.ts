@@ -12,20 +12,21 @@ export default defineConfig({
       injectRegister: false,
       manifest: {
         id: '/',
-        name: 'Practice Stats',
+        name: 'LFC Pass Stats',
         short_name: 'Pass Stats',
         description: 'Courtside volleyball passing stats, saved on your device.',
         start_url: '/',
         display: 'standalone',
-        background_color: '#ebf0f7',
-        theme_color: '#172230',
+        background_color: '#0b0b0c',
+        theme_color: '#0b0b0c',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,woff2}'],
+        // Only the Latin fonts are stored offline. The others load if a name needs them.
+        globPatterns: ['**/*.{js,css,html,png}', '**/*-latin-wght*.woff2', '**/*-latin-ext-wght*.woff2'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,

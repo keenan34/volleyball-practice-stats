@@ -1,23 +1,94 @@
-import { useCallback, useRef, useState } from 'react'
-import { formatDate } from '../app/HomeScreen'
-import { message, useLoad } from '../app/hooks'
+import { useCallback, useState } from 'react'
+import { formatDate, repCount } from '../app/HomeScreen'
+import { go, message, useLoad, whileNotRecording } from '../app/hooks'
+import { Confirm, Jersey, Missing, PageHead } from '../app/ui'
 import { repCsv, repCsvFilename } from '../exports/repCsv'
 import { saveFile } from '../exports/saveFile'
 import {
-  floatTopspinDifference, formatGrade, formatRate, scoreReps, SERVE_LABEL, SERVE_TYPES,
+  floatTopspinDifference, formatGrade, formatRate, GRADES, scoreReps, SERVE_LABEL, SERVE_TYPES,
   type PassingMetrics,
 } from '../scoring/scoring'
-import type { PracticeRepository } from '../storage/types'
+import type { Drill, PracticeRepository, Reception } from '../storage/types'
+
+function GradeBar({ m }: { m: PassingMetrics }) {
+  return (
+    <span className="bar" aria-hidden="true">
+      {GRADES.map((g) => m[`n${g}`] > 0 && <i key={g} className={`g${g}`} style={{ flexGrow: m[`n${g}`] }} />)}
+    </span>
+  )
+}
 
 function Cells({ m }: { m: PassingMetrics }) {
+  if (m.reps === 0) return <td className="none" colSpan={9}>No reps</td>
   return (
     <>
+      <td className="mean">{formatGrade(m.meanGrade)}</td>
+      <td className="count">{m.reps}</td>
+      <td className="bar-cell"><GradeBar m={m} /></td>
       <td>{m.n0}</td><td>{m.n1}</td><td>{m.n2}</td><td>{m.n3}</td>
-      <td><strong>{m.reps}</strong></td>
-      <td>{formatGrade(m.meanGrade)}</td>
       <td>{formatRate(m.zeroRate)}</td>
       <td>{formatRate(m.grade2PlusRate)}</td>
     </>
+  )
+}
+
+function DrillReport({ drill, reps, draft }: { drill: Drill; reps: Reception[]; draft: boolean }) {
+  const byServe = SERVE_TYPES.map((serveType) => ({ serveType, m: scoreReps(reps, { serveType }) }))
+  const difference = floatTopspinDifference(byServe[0]!.m, byServe[1]!.m)
+  const path = `#/practice/${drill.practiceId}/drill/${drill.id}`
+  return (
+    <section className="drill" aria-label={drill.name}>
+      <header>
+        <h2>{drill.name}</h2>
+        {draft && (
+          <nav>
+            <a className="button" href={`${path}/log`}>Fix a rep</a>
+            <a className="button" href={path}>Keep recording</a>
+          </nav>
+        )}
+      </header>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Passer</th><th scope="col">Serve</th>
+              <th scope="col">Average</th><th scope="col">Reps</th><th scope="col" className="bar-cell">Grades</th>
+              {GRADES.map((g) => <th key={g} scope="col" className={`key k${g}`}>{g}</th>)}
+              <th scope="col">Grade 0</th><th scope="col">Grade 2+</th>
+            </tr>
+          </thead>
+          {drill.lineup.map((e) => (
+            <tbody key={e.playerId}>
+              {SERVE_TYPES.map((serveType, i) => (
+                <tr key={serveType}>
+                  {i === 0 && (
+                    <th scope="rowgroup" rowSpan={2}><Jersey number={e.jersey} label={e.label} />{e.label}</th>
+                  )}
+                  <td>{SERVE_LABEL[serveType]}</td>
+                  <Cells m={scoreReps(reps, { playerId: e.playerId, serveType })} />
+                </tr>
+              ))}
+            </tbody>
+          ))}
+          <tfoot>
+            {byServe.map(({ serveType, m }, i) => (
+              <tr key={serveType}>
+                {i === 0 && <th scope="rowgroup" rowSpan={3}>Team</th>}
+                <td>{SERVE_LABEL[serveType]}</td><Cells m={m} />
+              </tr>
+            ))}
+            <tr data-testid="team-total"><td>All serves</td><Cells m={scoreReps(reps)} /></tr>
+          </tfoot>
+        </table>
+      </div>
+      <p>
+        {difference === null
+          ? 'Record both serve types to compare them.'
+          : difference === 0
+            ? 'Float and topspin averages are equal.'
+            : `The team averages ${Math.abs(difference).toFixed(2)} ${difference > 0 ? 'lower' : 'higher'} on topspin than on float.`}
+      </p>
+    </section>
   )
 }
 
@@ -26,20 +97,34 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
     useCallback(() => repository.getPractice(practiceId), [repository, practiceId]),
   )
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
-
-  if (error || data === null) {
-    return (
-      <main className="page">
-        <p className="alert" role="alert">{error ?? 'That practice was not found on this device.'}</p>
-        <a className="button" href="#/">Back to practices</a>
-      </main>
-    )
-  }
+  const [asking, setAsking] = useState<'finish' | 'discard' | null>(null)
+  if (error || data === null) return <Missing error={error} />
   if (!data) return <main className="page"><p>Opening report…</p></main>
 
   const { practice, drills, receptions } = data
   const draft = practice.status === 'draft'
+  const total = scoreReps(receptions).reps
+  const change = async (failure: string, run: () => Promise<void>, done: () => void) => {
+    setAsking(null)
+    try {
+      await whileNotRecording(practiceId, run)
+      done()
+    } catch (e) {
+      setNote({ text: `${failure} ${message(e)}`, bad: true })
+    }
+  }
+  const finish = () =>
+    change('Could not finish.', () => repository.finishPractice(practiceId), () => {
+      setNote({ text: 'Practice finished. Export or back up before you leave the gym.' })
+      reload()
+    })
+  const reopen = () =>
+    change('Could not reopen.', () => repository.reopenPractice(practiceId), () => {
+      setNote({ text: 'Practice reopened. Earlier exports will not include new changes.' })
+      reload()
+    })
+  const discard = () =>
+    change('Could not discard.', () => repository.discardPractice(practiceId), () => go('/'))
   const exportReps = async () => {
     try {
       const name = repCsvFilename(data)
@@ -49,79 +134,39 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
       setNote({ text: `Export failed: ${message(e)}`, bad: true })
     }
   }
-  const finish = async () => {
-    dialog.current?.close()
-    try {
-      await repository.finishPractice(practiceId)
-      setNote({ text: 'Practice finished. Export a copy before you leave the gym.' })
-      reload()
-    } catch (e) {
-      setNote({ text: `Could not finish: ${message(e)}`, bad: true })
-    }
-  }
 
   return (
-    <main className="page wide">
-      <header className="page-head">
-        <h1>
-          {draft ? 'Practice so far' : 'Practice report'}
-          <span className="muted">{formatDate(practice.localDate)}</span>
-        </h1>
-        <nav>
-          <a className="button" href="#/">Practices</a>
-          {draft && <a className="button" href={`#/practice/${practiceId}`}>Keep recording</a>}
-          <button className={draft ? '' : 'primary'} onClick={exportReps}>Export CSV</button>
-          {draft && <button className="primary" onClick={() => dialog.current?.showModal()}>Finish practice</button>}
-        </nav>
-      </header>
-      {note && <p className={note.bad ? 'alert' : 'notice'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
-      {drills.map((drill) => {
-        const reps = receptions.filter((r) => r.drillId === drill.id)
-        const byServe = SERVE_TYPES.map((serveType) => ({ serveType, m: scoreReps(reps, { serveType }) }))
-        const difference = floatTopspinDifference(byServe[0]!.m, byServe[1]!.m)
-        return (
-          <section key={drill.id} className="card">
-            <h2>{drill.name}</h2>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Passer</th><th scope="col">Serve</th>
-                    <th scope="col">0</th><th scope="col">1</th><th scope="col">2</th><th scope="col">3</th>
-                    <th scope="col">Reps</th><th scope="col">Average</th><th scope="col">Grade 0</th><th scope="col">Grade 2+</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {drill.lineup.flatMap((e) => SERVE_TYPES.map((serveType) => (
-                    <tr key={e.playerId + serveType}>
-                      <th scope="row">{e.label}</th><td>{SERVE_LABEL[serveType]}</td>
-                      <Cells m={scoreReps(reps, { playerId: e.playerId, serveType })} />
-                    </tr>
-                  )))}
-                </tbody>
-                <tfoot>
-                  {byServe.map(({ serveType, m }) => (
-                    <tr key={serveType}><th scope="row">Team</th><td>{SERVE_LABEL[serveType]}</td><Cells m={m} /></tr>
-                  ))}
-                  <tr data-testid="team-total"><th scope="row">Team</th><td>All</td><Cells m={scoreReps(reps)} /></tr>
-                </tfoot>
-              </table>
-            </div>
-            <p>
-              Float minus topspin average:{' '}
-              <strong>{difference === null ? 'needs reps of both serve types' : difference.toFixed(2)}</strong>
-            </p>
-          </section>
-        )
-      })}
-      <dialog ref={dialog} aria-labelledby="finish-title">
-        <h2 id="finish-title">Finish this practice?</h2>
-        <p>You will not be able to add or undo reps in this version of the app.</p>
-        <div className="row-actions">
-          <button onClick={() => dialog.current?.close()}>Keep it open</button>
-          <button className="primary" onClick={finish}>Finish</button>
-        </div>
-      </dialog>
-    </main>
+    <>
+      <PageHead title={draft ? 'Practice so far' : 'Practice report'} sub={formatDate(practice.localDate)}>
+        <a href="#/">Practices</a>
+        <button onClick={exportReps}>Export CSV</button>
+        {draft ? (
+          <>
+            <a href={`#/practice/${practiceId}/new-drill`}>Add a drill</a>
+            <button className="primary" onClick={() => setAsking('finish')}>Finish practice</button>
+          </>
+        ) : (
+          <button onClick={reopen}>Reopen practice</button>
+        )}
+      </PageHead>
+      <main className="page wide">
+        {note && <p className={note.bad ? 'alert' : 'note'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
+        {drills.length > 1 && <p data-testid="practice-total">{repCount(total)} across {drills.length} drills</p>}
+        {drills.map((drill) => (
+          <DrillReport key={drill.id} drill={drill} draft={draft} reps={receptions.filter((r) => r.drillId === drill.id)} />
+        ))}
+        {draft && <button className="discard" onClick={() => setAsking('discard')}>Discard this practice</button>}
+      </main>
+      {asking === 'finish' && (
+        <Confirm title="Finish this practice?" action="Finish" onConfirm={finish} onCancel={() => setAsking(null)}>
+          <p>It moves to your finished practices. You can reopen it later to fix a rep.</p>
+        </Confirm>
+      )}
+      {asking === 'discard' && (
+        <Confirm title="Discard this practice?" action="Discard" onConfirm={discard} onCancel={() => setAsking(null)}>
+          <p>This permanently deletes {repCount(total)} from this device. It cannot be undone.</p>
+        </Confirm>
+      )}
+    </>
   )
 }

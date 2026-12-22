@@ -21,12 +21,12 @@ export function AddPlayerForm({
     }
   }
   return (
-    <form className="add-player" onSubmit={submit}>
-      <label>Player name
-        <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={40} autoComplete="off" />
-      </label>
+    <form className="player-form" onSubmit={submit}>
       <label className="narrow">Jersey
         <input value={jersey} onChange={(e) => setJersey(e.target.value)} maxLength={3} inputMode="numeric" autoComplete="off" />
+      </label>
+      <label>Player name
+        <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={40} autoComplete="off" />
       </label>
       <button type="submit">Add player</button>
       {error && <p className="alert" role="alert">{error}</p>}

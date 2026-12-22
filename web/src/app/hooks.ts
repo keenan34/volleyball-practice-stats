@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 
 export type Route =
-  | { screen: 'home' | 'new' | 'roster' }
-  | { screen: 'live' | 'review'; practiceId: string }
+  | { screen: 'home' | 'new' | 'roster' | 'backup' }
+  | { screen: 'review' | 'new-drill'; practiceId: string }
+  | { screen: 'live'; practiceId: string; drillId: string | null; showLog: boolean }
 
+/** #/practice/:id, then optionally /review, /new-drill, or /drill/:id and /log. */
 function parse(hash: string): Route {
-  const [, first, id, last] = hash.split('/')
-  if (first === 'new' || first === 'roster') return { screen: first }
-  if (first === 'practice' && id) {
-    return { screen: last === 'review' ? 'review' : 'live', practiceId: id }
+  const [, first, practiceId, view, drillId, panel] = hash.split('/')
+  if (first === 'new' || first === 'roster' || first === 'backup') return { screen: first }
+  if (first === 'practice' && practiceId) {
+    if (view === 'review' || view === 'new-drill') return { screen: view, practiceId }
+    return { screen: 'live', practiceId, drillId: drillId || null, showLog: panel === 'log' }
   }
   return { screen: 'home' }
 }
@@ -78,8 +81,7 @@ export function useWakeLock(): void {
   }, [])
 }
 
-/** Only one tab may record into a drill. Others wait until it closes. */
-export function useExclusive(name: string): boolean {
+function useExclusive(name: string): boolean {
   const [held, setHeld] = useState(!('locks' in navigator))
   useEffect(() => {
     if (!('locks' in navigator)) return
@@ -101,6 +103,20 @@ export function useExclusive(name: string): boolean {
     }
   }, [name])
   return held
+}
+
+const lockName = (practiceId: string) => `recording-${practiceId}`
+
+/** Only one tab may record into a practice. Others wait until it closes. */
+export const useRecordingLock = (practiceId: string): boolean => useExclusive(lockName(practiceId))
+
+/** Runs a change to a whole practice, unless another tab is recording into it. */
+export async function whileNotRecording<T>(practiceId: string, run: () => Promise<T>): Promise<T> {
+  if (!('locks' in navigator)) return run()
+  return navigator.locks.request(lockName(practiceId), { ifAvailable: true }, (lock) => {
+    if (!lock) throw new Error('This practice is open in another tab. Close it there first.')
+    return run()
+  })
 }
 
 export type OfflineState = 'preparing' | 'ready' | 'unavailable'

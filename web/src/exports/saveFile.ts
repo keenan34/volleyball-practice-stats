@@ -1,6 +1,10 @@
 /** iPad: opens the share sheet (Save to Files). Elsewhere: a normal download. */
-export async function saveFile(name: string, text: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const file = new File([text], name, { type: 'text/csv;charset=utf-8' })
+export async function saveFile(
+  name: string,
+  text: string,
+  type = 'text/csv;charset=utf-8',
+): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const file = new File([text], name, { type })
   const touch = matchMedia('(pointer: coarse)').matches
   if (touch && navigator.canShare?.({ files: [file] })) {
     try {

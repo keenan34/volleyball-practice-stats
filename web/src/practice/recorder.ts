@@ -1,5 +1,5 @@
 import type { Grade, ServeType } from '../scoring/scoring'
-import type { Drill, Operation, PracticeRepository, Reception } from '../storage/types'
+import type { Correction, Drill, Operation, PracticeRepository, Reception } from '../storage/types'
 
 export interface RecorderState {
   reps: readonly Reception[]
@@ -69,21 +69,68 @@ export class DrillRecorder {
     )
   }
 
+  /** Removes the active rep with the highest sequence, whatever was edited last. */
   undo(): Promise<void> {
     const target = latestActive(this.state.reps)
-    if (!target) return Promise.resolve()
-    const at = new Date().toISOString()
+    return target ? this.remove(target.id) : Promise.resolve()
+  }
+
+  remove(id: string): Promise<void> {
+    return this.setVoided(id, 'void')
+  }
+
+  restore(id: string): Promise<void> {
+    return this.setVoided(id, 'restore')
+  }
+
+  /** Changes only what differs. Does nothing if the rep already matches. */
+  correct(ids: readonly string[], patch: Correction): Promise<void> {
+    const wanted = new Set(ids)
+    const targets = this.state.reps.filter(
+      (r) =>
+        wanted.has(r.id) &&
+        r.voidedAt === null &&
+        Object.entries(patch).some(([key, value]) => r[key as keyof Correction] !== value),
+    )
+    if (targets.length === 0) return Promise.resolve()
+    const changed = new Set(targets.map((r) => r.id))
     return this.enqueue(
       {
-        kind: 'void',
+        kind: 'correct',
         operationId: crypto.randomUUID(),
-        at,
-        receptionId: target.id,
-        expectedRevision: target.revision,
+        at: new Date().toISOString(),
+        targets: targets.map((r) => ({ receptionId: r.id, expectedRevision: r.revision })),
+        patch,
       },
       {
         reps: this.state.reps.map((r) =>
-          r.id === target.id ? { ...r, revision: r.revision + 1, voidedAt: at } : r,
+          changed.has(r.id) ? { ...r, ...patch, revision: r.revision + 1 } : r,
+        ),
+      },
+    )
+  }
+
+  /** Fixes a forgotten switch: relabels the last reps and keeps recording that serve type. */
+  async changeServeOfLast(count: number, serveType: ServeType): Promise<void> {
+    const ids = this.state.reps
+      .filter((r) => r.voidedAt === null)
+      .sort((a, b) => b.sequence - a.sequence)
+      .slice(0, count)
+      .map((r) => r.id)
+    await Promise.all([this.correct(ids, { serveType }), this.setServeType(serveType)])
+  }
+
+  private setVoided(id: string, kind: 'void' | 'restore'): Promise<void> {
+    const target = this.state.reps.find((r) => r.id === id)
+    if (!target || (target.voidedAt === null) !== (kind === 'void')) return Promise.resolve()
+    const at = new Date().toISOString()
+    return this.enqueue(
+      { kind, operationId: crypto.randomUUID(), at, receptionId: id, expectedRevision: target.revision },
+      {
+        reps: this.state.reps.map((r) =>
+          r.id === id
+            ? { ...r, revision: r.revision + 1, voidedAt: kind === 'void' ? at : null }
+            : r,
         ),
       },
     )

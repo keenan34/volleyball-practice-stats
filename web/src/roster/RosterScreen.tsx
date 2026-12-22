@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { message, useLoad } from '../app/hooks'
+import { PageHead } from '../app/ui'
 import type { Player, PracticeRepository } from '../storage/types'
 import { AddPlayerForm } from './AddPlayerForm'
 
@@ -20,14 +21,14 @@ function PlayerRow({
   }
   const changed = name !== player.displayName || jersey !== player.jersey
   return (
-    <li className={`card row${player.active ? '' : ' inactive'}`}>
+    <li className={`player-form${player.active ? '' : ' inactive'}`}>
+      <label className="narrow">Jersey
+        <input className="number" value={jersey} onChange={(e) => setJersey(e.target.value)} maxLength={3} inputMode="numeric" autoComplete="off" />
+      </label>
       <label>Name
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" />
       </label>
-      <label className="narrow">Jersey
-        <input value={jersey} onChange={(e) => setJersey(e.target.value)} maxLength={3} inputMode="numeric" autoComplete="off" />
-      </label>
-      <button disabled={!changed} onClick={() => save({ displayName: name, jersey: jersey.trim() })}>Save</button>
+      {changed && <button className="primary" onClick={() => save({ displayName: name, jersey: jersey.trim() })}>Save</button>}
       <button onClick={() => save({ active: !player.active })}>{player.active ? 'Make inactive' : 'Make active'}</button>
       {error && <p className="alert" role="alert">{error}</p>}
     </li>
@@ -37,18 +38,23 @@ function PlayerRow({
 export function RosterScreen({ repository }: { repository: PracticeRepository }) {
   const { data, error, reload } = useLoad(useCallback(() => repository.listPlayers(), [repository]))
   return (
-    <main className="page">
-      <header className="page-head">
-        <h1>Roster</h1>
-        <nav><a className="button" href="#/">Back to practices</a></nav>
-      </header>
-      <AddPlayerForm repository={repository} onAdded={reload} />
-      {error && <p className="alert" role="alert">{error}</p>}
-      {data?.length === 0 && <p>No players yet. Add your first player above.</p>}
-      <ul className="list">
-        {data?.map((p) => <PlayerRow key={p.id} player={p} repository={repository} onChange={reload} />)}
-      </ul>
-      <p className="muted">Renaming a player does not change drills already recorded.</p>
-    </main>
+    <>
+      <PageHead title="Roster"><a href="#/">Practices</a></PageHead>
+      <main className="page">
+        <section>
+          <h2>Add a player</h2>
+          <AddPlayerForm repository={repository} onAdded={reload} />
+        </section>
+        <section>
+          <h2>Players</h2>
+          {error && <p className="alert" role="alert">{error}</p>}
+          {data?.length === 0 && <p>No players yet. Add your first player above.</p>}
+          <ul className="players">
+            {data?.map((p) => <PlayerRow key={p.id} player={p} repository={repository} onChange={reload} />)}
+          </ul>
+          <p className="quiet">Renaming a player does not change drills already recorded.</p>
+        </section>
+      </main>
+    </>
   )
 }

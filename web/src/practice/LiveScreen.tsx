@@ -1,57 +1,67 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { useExclusive, useLoad, useWakeLock } from '../app/hooks'
+import { repCount } from '../app/HomeScreen'
+import { useLoad, useRecordingLock, useWakeLock } from '../app/hooks'
+import { Jersey, Missing, PageHead } from '../app/ui'
 import { GRADES, scoreReps, SERVE_LABEL } from '../scoring/scoring'
 import type { Drill, PracticeRepository } from '../storage/types'
 import { DrillRecorder } from './recorder'
+import { RepLog } from './RepLog'
 import { ServeSwitch } from './ServeSwitch'
 
 interface Props {
   repository: PracticeRepository
   practiceId: string
+  /** null opens the newest drill. */
+  drillId: string | null
+  showLog: boolean
 }
 
 export function LiveScreen(props: Props) {
-  const held = useExclusive(`recording-${props.practiceId}`)
+  const held = useRecordingLock(props.practiceId)
   if (!held) {
     return (
-      <main className="page">
-        <h1>This drill is open in another tab</h1>
-        <p role="status">Close it there and recording will continue here.</p>
-        <a className="button" href="#/">Back to practices</a>
-      </main>
+      <>
+        <PageHead title="Open in another tab"><a href="#/">Practices</a></PageHead>
+        <main className="page">
+          <p role="status">This practice is open in another tab. Close it there and recording will continue here.</p>
+        </main>
+      </>
     )
   }
   // Loads only after the lock is held, so it always starts from the latest saved reps.
   return <LiveLoader {...props} />
 }
 
-function LiveLoader({ repository, practiceId }: Props) {
+function LiveLoader({ repository, practiceId, drillId, showLog }: Props) {
   const load = useCallback(async () => {
     const bundle = await repository.getPractice(practiceId)
-    const drill = bundle?.drills[0]
+    const drill = drillId ? bundle?.drills.find((d) => d.id === drillId) : bundle?.drills.at(-1)
     if (!bundle || !drill) throw new Error('That practice was not found on this device.')
     if (bundle.practice.status === 'finished') return null
-    return { drill, recorder: new DrillRecorder(repository, drill, bundle.receptions) }
-  }, [repository, practiceId])
+    const reps = bundle.receptions.filter((r) => r.drillId === drill.id)
+    return { drill, recorder: new DrillRecorder(repository, drill, reps) }
+  }, [repository, practiceId, drillId])
   const { data, error } = useLoad(load)
   useEffect(() => {
     if (data === null) location.replace(`#/practice/${practiceId}/review`)
   }, [data, practiceId])
-  if (error) {
-    return (
-      <main className="page">
-        <p className="alert" role="alert">{error}</p>
-        <a className="button" href="#/">Back to practices</a>
-      </main>
-    )
-  }
+  if (error) return <Missing error={error} />
   if (!data) return <main className="page"><p>Opening drill…</p></main>
-  return <LiveGrid drill={data.drill} recorder={data.recorder} practiceId={practiceId} />
+  return <LiveGrid {...data} repository={repository} practiceId={practiceId} startWithLog={showLog} />
 }
 
-function LiveGrid({ drill, recorder, practiceId }: { drill: Drill; recorder: DrillRecorder; practiceId: string }) {
+function LiveGrid({
+  repository, drill, recorder, practiceId, startWithLog,
+}: {
+  repository: PracticeRepository
+  drill: Drill
+  recorder: DrillRecorder
+  practiceId: string
+  startWithLog: boolean
+}) {
   const { reps, serveType, unsaved, error, lastEntry } = useSyncExternalStore(recorder.subscribe, recorder.getState)
   const [blocked, setBlocked] = useState(false)
+  const [logOpen, setLogOpen] = useState(startWithLog)
   useWakeLock()
 
   useEffect(() => {
@@ -69,41 +79,49 @@ function LiveGrid({ drill, recorder, practiceId }: { drill: Drill; recorder: Dri
     else location.hash = `/practice/${practiceId}/review`
   }
   const labels = new Map(drill.lineup.map((e) => [e.playerId, e.label]))
-  const team = scoreReps(reps)
+  const total = scoreReps(reps).reps
 
   return (
-    <main className={`live serve-${serveType}`}>
+    <div className={`live ${serveType}`}>
       <header className="live-head">
-        <h1>{drill.name}<span className="muted">{team.reps} {team.reps === 1 ? 'rep' : 'reps'}</span></h1>
+        <h1>{drill.name}<span>{repCount(total)}</span></h1>
         <ServeSwitch value={serveType} onChange={(v) => void recorder.setServeType(v)} />
+        <button onClick={() => setLogOpen(!logOpen)} aria-expanded={logOpen}>{logOpen ? 'Close log' : 'Fix a rep'}</button>
         <button onClick={review}>Review</button>
       </header>
-      <p className="serve-banner" data-testid="serve-banner">Recording {SERVE_LABEL[serveType]} serves</p>
-      <div className="grid">
-        {drill.lineup.map(({ playerId, label }) => {
-          const m = scoreReps(reps, { playerId, serveType })
-          return (
-            <div className="passer" key={playerId} role="group" aria-label={label}>
-              <div className="passer-name">
-                <strong>{label}</strong>
-                <span className="muted">
-                  {m.meanGrade === null ? 'No reps' : `${m.meanGrade.toFixed(2)} avg · ${m.reps}`}
-                </span>
+      <div className="live-body">
+        <main className="grid">
+          {drill.lineup.map(({ playerId, label, jersey }) => {
+            const m = scoreReps(reps, { playerId, serveType })
+            return (
+              <div className="passer" key={playerId} role="group" aria-label={label}>
+                <Jersey number={jersey} label={label} />
+                <div className="passer-name">
+                  <strong>{label}</strong>
+                  <span>{m.meanGrade === null ? 'No reps' : `${m.meanGrade.toFixed(2)} avg, ${repCount(m.reps)}`}</span>
+                </div>
+                {GRADES.map((grade) => {
+                  const count = m[`n${grade}`]
+                  const latest =
+                    lastEntry?.playerId === playerId && lastEntry.grade === grade && lastEntry.serveType === serveType
+                  return (
+                    <button
+                      key={grade}
+                      className={`grade${latest ? ' latest' : ''}`}
+                      aria-label={`${label} grade ${grade}`}
+                      onClick={() => void recorder.record(playerId, grade)}
+                    >
+                      <b>{grade}</b>
+                      <small aria-hidden="true">{count || ''}</small>
+                      <i aria-hidden="true" style={{ width: m.reps ? `${(100 * count) / m.reps}%` : 0 }} />
+                    </button>
+                  )
+                })}
               </div>
-              {GRADES.map((grade) => (
-                <button
-                  key={grade}
-                  className="grade"
-                  aria-label={`${label} grade ${grade}`}
-                  onClick={() => void recorder.record(playerId, grade)}
-                >
-                  <b>{grade}</b>
-                  <small aria-hidden="true">{m[`n${grade}`]}</small>
-                </button>
-              ))}
-            </div>
-          )
-        })}
+            )
+          })}
+        </main>
+        {logOpen && <RepLog repository={repository} drill={drill} recorder={recorder} />}
       </div>
       <footer className={`strip${error ? ' failed' : ''}`}>
         <div aria-live="polite" className="last" data-testid="last-entry">
@@ -117,13 +135,13 @@ function LiveGrid({ drill, recorder, practiceId }: { drill: Drill; recorder: Dri
             : unsaved > 0
               ? 'Saving…'
               : reps.length > 0
-                ? '✓ Saved on this device'
+                ? 'Saved on this device'
                 : ''}
           {blocked && ' Save before leaving.'}
         </div>
-        {error && <button className="primary" onClick={() => void recorder.retry()}>Retry</button>}
+        {error && <button className="retry" onClick={() => void recorder.retry()}>Retry</button>}
         <button className="undo" disabled={!lastEntry} onClick={() => void recorder.undo()}>Undo</button>
       </footer>
-    </main>
+    </div>
   )
 }

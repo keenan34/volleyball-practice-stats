@@ -70,23 +70,23 @@ M1a delivers screens 01–03 and a basic 04. M1b completes 04. M1c delivers 05 a
 - [x] **M1a.1** Ignore private files, then create the public repository. Scaffold React, TypeScript and Vite in `web/`. Write run, test and deploy commands in the README.
 - [x] **M1a.2** Implement the scoring functions and tests in section 6 before any screens.
 - [x] **M1a.3** Local roster with an obvious way to add a player, a new-practice form (date, drill name, passers, serve type) and a dashboard that lists drafts first (screens 01 and 02).
-- [ ] **M1a.4** Live grid (screen 03). Targets at least 48 × 48 CSS pixels, aiming for 64 high. Ten passers must fit on the target iPad. Prevent double-tap zoom and keep the screen awake where supported.
+- [x] **M1a.4** Live grid (screen 03). Targets at least 48 × 48 CSS pixels, aiming for 64 high. Ten passers must fit on the target iPad. Prevent double-tap zoom and keep the screen awake where supported.
 - [x] **M1a.5** Store each tap at once in IndexedDB. Show “Saved on this device” only after the write succeeds. Keep a failed write in memory, show an unsaved count and offer Retry.
 - [x] **M1a.6** Undo the most recent active rep, down to zero.
 - [x] **M1a.7** Restore the draft, lineup order, serve type and counts after reload. Finish a practice after confirmation and show a basic count report (screen 04).
 - [x] **M1a.8** Export the rep CSV with a unique filename containing the practice date and ID.
 - [x] **M1a.9** Cache the app shell for offline reopening. Never apply an app update during an active drill.
 - [x] **M1a.10** Continuous deployment: a push to `main` goes live only after type check, tests, build and the private-file check pass.
-- [ ] **M1a.11** On the real iPad, from the Home Screen app: record a ten-player synthetic drill, reload offline and export. Counts must match.
+- [x] **M1a.11** On the real iPad, from the Home Screen app: record a ten-player synthetic drill, reload offline and export. Counts must match.
 
 ### M1b — Correct and recover
 
-- [ ] **M1b.1** Chronological log with corrections to player, serve type or grade, Restore for a voided rep, and visible edit history.
-- [ ] **M1b.2** Change the serve type of the last N reps as one logged action, for a forgotten switch.
-- [ ] **M1b.3** Second drill in a practice without mixing totals. Reopen a finished practice. Discard a draft after confirmation.
+- [x] **M1b.1** Chronological log with corrections to player, serve type or grade, Restore for a voided rep, and visible edit history.
+- [x] **M1b.2** Change the serve type of the last N reps as one logged action, for a forgotten switch.
+- [x] **M1b.3** Second drill in a practice without mixing totals. Reopen a finished practice. Discard a draft after confirmation.
 - [x] **M1b.4** One recording tab per drill through a Web Lock. A second tab waits. Done early in M1a, because two tabs could otherwise leave reps unsaved.
-- [ ] **M1b.5** Full JSON backup and restore, including voids, history and lineups.
-- [ ] **M1b.6** Section 6 steps 1–7 pass in a browser test.
+- [x] **M1b.5** Full JSON backup and restore, including voids, history and lineups.
+- [x] **M1b.6** Section 6 steps 1–7 pass in a browser test.
 
 ### M1c — Review
 
@@ -97,7 +97,7 @@ M1a delivers screens 01–03 and a basic 04. M1b completes 04. M1c delivers 05 a
 
 ### Courtside layout
 
-Use the Figma colors and Inter typography. Keep red for primary actions, navy for selected controls and teal for confirmation. Avoid changing row order during a drill. Keep player labels visible and separate adjacent grade buttons. Put corrections one tap away. Reserve detailed charts for review.
+Use Lake Forest red (`#E31937`) and black. The Figma file’s navy and teal are retired. Float records on a white screen and Topspin on a black one with a red header, so a forgotten switch is obvious at a glance. Players appear as jersey numbers. Avoid changing row order during a drill. Keep player labels visible and separate adjacent grade buttons. Put corrections one tap away. Reserve detailed charts for review.
 
 **A successful rep** appears immediately in the last-entry strip as “Passer 08 / Topspin / 2”. A visible pending indicator covers the brief period before local persistence completes. Two deliberate taps on the same button are two reps. A retried write is one rep.
 
@@ -236,6 +236,7 @@ Let coach feedback set the order. Move M3 ahead of M2b if staff sharing matters 
 
 - [ ] Add the server and database behind the existing address, with a one-time upload of practices already on a device. Decide between Python and TypeScript first, since Python means keeping the scoring rules in two languages.
 - [ ] Add staff sign-in, team-scoped permissions and a coach-approved hosting location. Keep private roster files, credentials and videos out of version control and public demos.
+- [ ] Add an admin page for the head coach: invite and remove staff, set who can record, view or export, manage the shared roster and seasons, and restore a backup. Show who changed what.
 - [ ] Keep one recorder per drill initially. Queue writes offline. Send operation IDs and expected revisions to the server. Reject stale edits and offer reconciliation.
 - [ ] Start with practice creation, drill creation, batched rep changes, session retrieval, completion and summary endpoints. Test cross-team denial, reconnection and a lost acknowledgment.
 - [ ] Add backups and a restore test. Agree with staff on who may export data and how long to keep it.
@@ -267,10 +268,10 @@ Keep this section current across Claude Code and Codex sessions.
 | Item | Current state |
 |---|---|
 | Design | Nine-screen Figma flow with a single-rep demonstration |
-| Next task | M1a.4 and M1a.11 on the real iPad, then M1b |
+| Next task | M1c reports and player pages, then the pilot |
 | Pilot assumptions | One recorder, landscape tablet, 0–3 passing scale |
 | Open questions | Grade definitions, color bands and sample-size limit, roster workflow, export access, video timing and retention |
-| Implementation evidence | 2026-12-22: live at lfc-volleyball-stats.web.app through GitHub Actions. 36 unit tests and the Chrome and WebKit browser tests pass; offline and update tests run in Chrome only. On the live site in desktop Chrome: a ten-player drill reopened offline, the export matched the screen, and an update waited during a drill and kept every rep. A dummy CSV was blocked. Not yet done: any physical iPad check |
+| Implementation evidence | 2026-12-22: M1a and M1b live at lfc-volleyball-stats.web.app. 53 unit tests and 13 Chrome browser tests pass; WebKit runs all but the offline and update tests. The owner reported that M1a works on their iPad. Not yet done: M1b and the new design on a physical iPad |
 | Coach feedback | Add the date, observation, change and outcome after each trial |
 
 Keep the reusable parts small. Athlete IDs, practice sessions, event timestamps, corrections and video links may later support basketball or football. Keep volleyball scoring in its own module until another team has a concrete use case.

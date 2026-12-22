@@ -3,8 +3,10 @@ import { isGrade, isServeType } from '../scoring/scoring'
 import {
   StaleRevisionError,
   ValidationError,
+  type BackupData,
   type Change,
   type Drill,
+  type NewDrill,
   type NewPractice,
   type Operation,
   type Player,
@@ -13,6 +15,7 @@ import {
   type PracticeListItem,
   type PracticeRepository,
   type Reception,
+  type RestoreResult,
   type Team,
 } from './types'
 
@@ -111,7 +114,7 @@ export class DexiePracticeRepository implements PracticeRepository {
       )
       return Promise.all(
         all.map(async (practice) => {
-          const own = await drills.where('practiceId').equals(practice.id).toArray()
+          const own = await this.drillsOf(practice.id)
           const reps = await receptions
             .where('drillId')
             .anyOf(own.map((d) => d.id))
@@ -127,17 +130,9 @@ export class DexiePracticeRepository implements PracticeRepository {
   }
 
   async createPractice(input: NewPractice): Promise<PracticeBundle> {
-    const name = input.drillName.trim()
-    if (!name) throw new ValidationError('Enter a drill name.')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.localDate)) throw new ValidationError('Choose a date.')
-    if (!isServeType(input.serveType)) throw new ValidationError('Choose a serve type.')
-    if (input.playerIds.length === 0) throw new ValidationError('Choose at least one passer.')
-    if (new Set(input.playerIds).size !== input.playerIds.length) {
-      throw new ValidationError('A passer is listed twice.')
-    }
     const { players, practices, drills } = this.db
     return this.db.transaction('rw', players, practices, drills, async () => {
-      const found = await players.bulkGet(input.playerIds)
       const practice: Practice = {
         id: crypto.randomUUID(),
         teamId: TEAM.id,
@@ -146,21 +141,21 @@ export class DexiePracticeRepository implements PracticeRepository {
         startedAt: new Date().toISOString(),
         finishedAt: null,
       }
-      const drill: Drill = {
-        id: crypto.randomUUID(),
-        practiceId: practice.id,
-        type: 'serve-receive',
-        name,
-        lineup: found.map((p) => {
-          if (!p) throw new ValidationError('A chosen player no longer exists.')
-          return { playerId: p.id, label: p.displayName, jersey: p.jersey, active: true }
-        }),
-        selectedServeType: input.serveType,
-        status: 'active',
-      }
       await practices.add(practice)
-      await drills.add(drill)
+      const drill = await this.insertDrill(practice.id, input, 0)
       return { practice, drills: [drill], receptions: [] }
+    })
+  }
+
+  async addDrill(practiceId: string, input: NewDrill): Promise<Drill> {
+    const { players, practices, drills } = this.db
+    return this.db.transaction('rw', players, practices, drills, async () => {
+      if ((await practices.get(practiceId))?.status !== 'draft') {
+        throw new ValidationError('Reopen this practice before adding a drill.')
+      }
+      const own = await drills.where('practiceId').equals(practiceId).toArray()
+      const position = Math.max(-1, ...own.map((d) => d.position ?? 0)) + 1
+      return this.insertDrill(practiceId, input, position)
     })
   }
 
@@ -169,7 +164,7 @@ export class DexiePracticeRepository implements PracticeRepository {
     return this.db.transaction('r', practices, drills, receptions, async () => {
       const practice = await practices.get(id)
       if (!practice) return null
-      const own = await drills.where('practiceId').equals(id).toArray()
+      const own = await this.drillsOf(id)
       const reps: Reception[] = []
       for (const drill of own) {
         reps.push(...(await receptions.where('drillId').equals(drill.id).sortBy('sequence')))
@@ -214,25 +209,49 @@ export class DexiePracticeRepository implements PracticeRepository {
         return 'applied'
       }
 
-      const before = await receptions.get(op.receptionId)
-      if (!before) throw new ValidationError('That rep does not exist.')
-      await this.openDrill(before.drillId)
-      if (before.revision !== op.expectedRevision || before.voidedAt !== null) {
-        throw new StaleRevisionError('This rep changed since it was loaded.')
+      const targets = op.kind === 'correct' ? op.targets : [op]
+      if (targets.length === 0) throw new ValidationError('No reps were chosen.')
+      for (const [index, target] of targets.entries()) {
+        const before = await receptions.get(target.receptionId)
+        if (!before) throw new ValidationError('That rep does not exist.')
+        const drill = await this.openDrill(before.drillId)
+        if (
+          before.revision !== target.expectedRevision ||
+          (before.voidedAt !== null) !== (op.kind === 'restore')
+        ) {
+          throw new StaleRevisionError('This rep changed since it was loaded.')
+        }
+        const after: Reception = { ...before, revision: before.revision + 1 }
+        if (op.kind !== 'correct') after.voidedAt = op.kind === 'void' ? op.at : null
+        else {
+          const { playerId, serveType, grade } = { ...before, ...op.patch }
+          if (!isGrade(grade)) throw new ValidationError('Grade must be 0, 1, 2 or 3.')
+          if (!isServeType(serveType)) throw new ValidationError('Unknown serve type.')
+          if (!drill.lineup.some((e) => e.playerId === playerId)) {
+            throw new ValidationError('That player is not in this drill.')
+          }
+          Object.assign(after, { playerId, serveType, grade })
+        }
+        await receptions.put(after)
+        await changes.add({
+          // The first entry carries the operation ID, which is what a retry looks for.
+          id: index === 0 ? op.operationId : `${op.operationId}:${index}`,
+          receptionId: before.id,
+          drillId: before.drillId,
+          action: op.kind,
+          before,
+          after,
+          changedAt: op.at,
+          ...(targets.length > 1 && { groupId: op.operationId }),
+        })
       }
-      const after: Reception = { ...before, revision: before.revision + 1, voidedAt: op.at }
-      await receptions.put(after)
-      await changes.add({
-        id: op.operationId,
-        receptionId: before.id,
-        drillId: before.drillId,
-        action: 'void',
-        before,
-        after,
-        changedAt: op.at,
-      })
       return 'applied'
     })
+  }
+
+  async history(receptionId: string): Promise<Change[]> {
+    const own = await this.db.changes.where('receptionId').equals(receptionId).toArray()
+    return own.sort((a, b) => a.after.revision - b.after.revision)
   }
 
   async finishPractice(id: string): Promise<void> {
@@ -244,6 +263,106 @@ export class DexiePracticeRepository implements PracticeRepository {
       await drills.where('practiceId').equals(id).modify({ status: 'finished' })
       await practices.update(id, { status: 'finished', finishedAt: new Date().toISOString() })
     })
+  }
+
+  async reopenPractice(id: string): Promise<void> {
+    const { practices, drills } = this.db
+    await this.db.transaction('rw', practices, drills, async () => {
+      if (!(await practices.get(id))) throw new ValidationError('That practice does not exist.')
+      await drills.where('practiceId').equals(id).modify({ status: 'active' })
+      await practices.update(id, { status: 'draft', finishedAt: null })
+    })
+  }
+
+  async discardPractice(id: string): Promise<void> {
+    const { practices, drills, receptions, changes } = this.db
+    await this.db.transaction('rw', practices, drills, receptions, changes, async () => {
+      const practice = await practices.get(id)
+      if (!practice) return
+      if (practice.status !== 'draft') {
+        throw new ValidationError('A finished practice cannot be discarded.')
+      }
+      const ids = (await this.drillsOf(id)).map((d) => d.id)
+      await changes.where('drillId').anyOf(ids).delete()
+      await receptions.where('drillId').anyOf(ids).delete()
+      await drills.bulkDelete(ids)
+      await practices.delete(id)
+    })
+  }
+
+  async exportData(): Promise<BackupData> {
+    const { teams, players, practices, drills, receptions, changes } = this.db
+    return this.db.transaction('r', this.db.tables, async () => ({
+      teams: await teams.toArray(),
+      players: await players.toArray(),
+      practices: await practices.toArray(),
+      drills: await drills.toArray(),
+      receptions: await receptions.toArray(),
+      changes: await changes.toArray(),
+    }))
+  }
+
+  /** `data` must already be validated. Adds what is missing and never overwrites a practice. */
+  async restoreData(data: BackupData): Promise<RestoreResult> {
+    const { teams, players, practices, drills, receptions, changes } = this.db
+    return this.db.transaction('rw', this.db.tables, async () => {
+      const here = new Set(await practices.toCollection().primaryKeys())
+      const roster = await players.toArray()
+      const untouched =
+        here.size === 0 &&
+        roster.every((p) => p.active && DEMO_JERSEYS.includes(p.jersey) && p.displayName === `Passer ${p.jersey}`)
+      // A new device holds only the demo passers, so the backup replaces them.
+      if (untouched) {
+        await players.clear()
+        await teams.clear()
+      }
+      const missing = data.practices.filter((p) => !here.has(p.id))
+      const practiceIds = new Set(missing.map((p) => p.id))
+      const newDrills = data.drills.filter((d) => practiceIds.has(d.practiceId))
+      const drillIds = new Set(newDrills.map((d) => d.id))
+      const known = new Set([
+        ...(await players.toCollection().primaryKeys()),
+        ...(await teams.toCollection().primaryKeys()),
+      ])
+      await teams.bulkAdd(data.teams.filter((x) => !known.has(x.id)))
+      await players.bulkAdd(data.players.filter((x) => !known.has(x.id)))
+      await practices.bulkAdd(missing)
+      await drills.bulkAdd(newDrills)
+      await receptions.bulkAdd(data.receptions.filter((x) => drillIds.has(x.drillId)))
+      await changes.bulkAdd(data.changes.filter((x) => drillIds.has(x.drillId)))
+      return { added: missing.length, kept: data.practices.length - missing.length }
+    })
+  }
+
+  private async drillsOf(practiceId: string): Promise<Drill[]> {
+    const own = await this.db.drills.where('practiceId').equals(practiceId).toArray()
+    return own.sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+  }
+
+  private async insertDrill(practiceId: string, input: NewDrill, position: number): Promise<Drill> {
+    const name = input.drillName.trim()
+    if (!name) throw new ValidationError('Enter a drill name.')
+    if (!isServeType(input.serveType)) throw new ValidationError('Choose a serve type.')
+    if (input.playerIds.length === 0) throw new ValidationError('Choose at least one passer.')
+    if (new Set(input.playerIds).size !== input.playerIds.length) {
+      throw new ValidationError('A passer is listed twice.')
+    }
+    const found = await this.db.players.bulkGet(input.playerIds)
+    const drill: Drill = {
+      id: crypto.randomUUID(),
+      practiceId,
+      type: 'serve-receive',
+      name,
+      lineup: found.map((p) => {
+        if (!p) throw new ValidationError('A chosen player no longer exists.')
+        return { playerId: p.id, label: p.displayName, jersey: p.jersey, active: true }
+      }),
+      selectedServeType: input.serveType,
+      status: 'active',
+      position,
+    }
+    await this.db.drills.add(drill)
+    return drill
   }
 
   private async openDrill(drillId: string): Promise<Drill> {

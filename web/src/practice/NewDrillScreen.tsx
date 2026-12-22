@@ -1,0 +1,116 @@
+import { useCallback, useState, type FormEvent } from 'react'
+import { go, message, useLoad } from '../app/hooks'
+import { Jersey, Missing, PageHead } from '../app/ui'
+import { AddPlayerForm } from '../roster/AddPlayerForm'
+import type { ServeType } from '../scoring/scoring'
+import type { Player, PracticeRepository, Team } from '../storage/types'
+import { localDate } from './localDate'
+import { ServeSwitch } from './ServeSwitch'
+
+/** Starts a practice, or adds a drill to the practice given. */
+export function NewDrillScreen({
+  repository, team, practiceId,
+}: { repository: PracticeRepository; team: Team; practiceId: string | null }) {
+  const [date, setDate] = useState(() => localDate(new Date(), team.timeZone))
+  const [drillName, setDrillName] = useState('Serve receive')
+  const [serveType, setServeType] = useState<ServeType | null>(null)
+  const [chosen, setChosen] = useState<string[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const load = useCallback(async () => {
+    const players = (await repository.listPlayers()).filter((p) => p.active)
+    if (!practiceId) return { players, usual: players.map((p) => p.id) }
+    const practice = await repository.getPractice(practiceId)
+    if (!practice) return null
+    // Start from the previous drill's lineup, which is usually still on court.
+    const active = new Set(players.map((p) => p.id))
+    const last = practice.drills.at(-1)?.lineup.map((e) => e.playerId) ?? []
+    return { players, usual: last.filter((id) => active.has(id)) }
+  }, [repository, practiceId])
+  const { data, error: loadError, reload } = useLoad(load)
+  if (data === null || loadError) return <Missing error={loadError} />
+
+  const players = data?.players ?? []
+  const lineup = chosen ?? data?.usual ?? []
+  const byId = new Map(players.map((p) => [p.id, p]))
+  const bench = players.filter((p) => !lineup.includes(p.id))
+  const move = (index: number, by: number) => {
+    const next = [...lineup]
+    const [id] = next.splice(index, 1)
+    next.splice(index + by, 0, id!)
+    setChosen(next)
+  }
+  const added = (player: Player) => {
+    setChosen([...lineup, player.id])
+    reload()
+  }
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!serveType) return setError('Choose Float or Topspin before starting.')
+    setSaving(true)
+    try {
+      const input = { drillName, playerIds: lineup, serveType }
+      if (practiceId) {
+        const drill = await repository.addDrill(practiceId, input)
+        return go(`/practice/${practiceId}/drill/${drill.id}`)
+      }
+      // Best effort: asks the browser not to clear saved practices.
+      navigator.storage?.persist?.().catch(() => {})
+      const { practice } = await repository.createPractice({ ...input, localDate: date })
+      go(`/practice/${practice.id}`)
+    } catch (e) {
+      setError(message(e))
+      setSaving(false)
+    }
+  }
+  return (
+    <>
+      <PageHead title={practiceId ? 'Add a drill' : 'New practice'}>
+        <a href={practiceId ? `#/practice/${practiceId}/review` : '#/'}>Cancel</a>
+      </PageHead>
+      <main className="page setup">
+        <form id="setup" onSubmit={submit}>
+          {!practiceId && (
+            <label>Date<input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          )}
+          <label>Drill name
+            <input required value={drillName} maxLength={60} onChange={(e) => setDrillName(e.target.value)} />
+          </label>
+          <div className="field"><span>First serve type</span><ServeSwitch value={serveType} onChange={setServeType} /></div>
+          {error && <p className="alert" role="alert">{error}</p>}
+          <button className="primary start" type="submit" disabled={saving}>Start recording</button>
+        </form>
+        <section>
+          <h2>Passers</h2>
+          <p className="quiet">They appear in this order during the drill.</p>
+          {data && lineup.length === 0 && <p>No passers chosen.</p>}
+          <ol className="lineup" aria-label="Lineup">
+            {lineup.map((id, i) => {
+              const player = byId.get(id)
+              const name = player?.displayName ?? 'Loading…'
+              return (
+                <li key={id}>
+                  <Jersey number={player?.jersey ?? ''} label={name} />
+                  <strong>{name}</strong>
+                  <button aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+                  <button aria-label={`Move ${name} down`} disabled={i === lineup.length - 1} onClick={() => move(i, 1)}>↓</button>
+                  <button aria-label={`Remove ${name}`} onClick={() => setChosen(lineup.filter((x) => x !== id))}>Remove</button>
+                </li>
+              )
+            })}
+          </ol>
+          {bench.length > 0 && (
+            <div className="bench">
+              <h3>Not in this drill</h3>
+              {bench.map((p) => (
+                <button key={p.id} onClick={() => setChosen([...lineup, p.id])}>Add {p.displayName}</button>
+              ))}
+            </div>
+          )}
+          <h3>New player</h3>
+          <AddPlayerForm repository={repository} onAdded={added} />
+        </section>
+      </main>
+    </>
+  )
+}

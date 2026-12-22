@@ -43,7 +43,7 @@ for (const when of ['during the first visit', 'while the drill is open', 'before
     await page.getByRole('button', { name: 'Float' }).click()
     await page.getByRole('button', { name: 'Start recording' }).click()
     await page.getByRole('button', { name: 'Passer 08 grade 3' }).click()
-    await expect(page.getByTestId('save-state')).toHaveText('✓ Saved on this device')
+    await expect(page.getByTestId('save-state')).toHaveText('Saved on this device')
 
     // After a reload the page is under offline control, as in normal use.
     if (when === 'while the drill is open') await page.reload()
