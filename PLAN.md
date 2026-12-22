@@ -67,14 +67,14 @@ M1a delivers screens 01–03 and a basic 04. M1b completes 04. M1c delivers 05 a
 
 ### M1a — Record on the iPad
 
-- [ ] **M1a.1** Ignore private files, then create the public repository. Scaffold React, TypeScript and Vite in `web/`. Write run, test and deploy commands in the README.
-- [ ] **M1a.2** Implement the scoring functions and tests in section 6 before any screens.
-- [ ] **M1a.3** Local roster with an obvious way to add a player, a new-practice form (date, drill name, passers, serve type) and a dashboard that lists drafts first (screens 01 and 02).
+- [x] **M1a.1** Ignore private files, then create the public repository. Scaffold React, TypeScript and Vite in `web/`. Write run, test and deploy commands in the README.
+- [x] **M1a.2** Implement the scoring functions and tests in section 6 before any screens.
+- [x] **M1a.3** Local roster with an obvious way to add a player, a new-practice form (date, drill name, passers, serve type) and a dashboard that lists drafts first (screens 01 and 02).
 - [ ] **M1a.4** Live grid (screen 03). Targets at least 48 × 48 CSS pixels, aiming for 64 high. Ten passers must fit on the target iPad. Prevent double-tap zoom and keep the screen awake where supported.
-- [ ] **M1a.5** Store each tap at once in IndexedDB. Show “Saved on this device” only after the write succeeds. Keep a failed write in memory, show an unsaved count and offer Retry.
-- [ ] **M1a.6** Undo the most recent active rep, down to zero.
-- [ ] **M1a.7** Restore the draft, lineup order, serve type and counts after reload. Finish a practice after confirmation and show a basic count report (screen 04).
-- [ ] **M1a.8** Export the rep CSV with a unique filename containing the practice date and ID.
+- [x] **M1a.5** Store each tap at once in IndexedDB. Show “Saved on this device” only after the write succeeds. Keep a failed write in memory, show an unsaved count and offer Retry.
+- [x] **M1a.6** Undo the most recent active rep, down to zero.
+- [x] **M1a.7** Restore the draft, lineup order, serve type and counts after reload. Finish a practice after confirmation and show a basic count report (screen 04).
+- [x] **M1a.8** Export the rep CSV with a unique filename containing the practice date and ID.
 - [ ] **M1a.9** Cache the app shell for offline reopening. Never apply an app update during an active drill.
 - [ ] **M1a.10** Continuous deployment: a push to `main` goes live only after type check, tests, build and the private-file check pass.
 - [ ] **M1a.11** On the real iPad, from the Home Screen app: record a ten-player synthetic drill, reload offline and export. Counts must match.
@@ -84,7 +84,7 @@ M1a delivers screens 01–03 and a basic 04. M1b completes 04. M1c delivers 05 a
 - [ ] **M1b.1** Chronological log with corrections to player, serve type or grade, Restore for a voided rep, and visible edit history.
 - [ ] **M1b.2** Change the serve type of the last N reps as one logged action, for a forgotten switch.
 - [ ] **M1b.3** Second drill in a practice without mixing totals. Reopen a finished practice. Discard a draft after confirmation.
-- [ ] **M1b.4** One recording tab per drill through a Web Lock. A second tab is read-only.
+- [x] **M1b.4** One recording tab per drill through a Web Lock. A second tab waits. Done early in M1a, because two tabs could otherwise leave reps unsaved.
 - [ ] **M1b.5** Full JSON backup and restore, including voids, history and lineups.
 - [ ] **M1b.6** Section 6 steps 1–7 pass in a browser test.
 
@@ -267,10 +267,10 @@ Keep this section current across Claude Code and Codex sessions.
 | Item | Current state |
 |---|---|
 | Design | Nine-screen Figma flow with a single-rep demonstration |
-| Next task | M1a, from repository setup through deployment |
+| Next task | M1a.10 first live deployment, then the M1a.4, M1a.9 and M1a.11 checks on the iPad |
 | Pilot assumptions | One recorder, landscape tablet, 0–3 passing scale |
 | Open questions | Grade definitions, color bands and sample-size limit, roster workflow, export access, video timing and retention |
-| Implementation evidence | Add the commit, tests actually run, device used and remaining failures after each milestone |
+| Implementation evidence | 2026-12-22: 36 unit tests, Chrome and WebKit browser tests pass in GitHub Actions. Offline reopening is tested in Chrome only. A test pull request with a dummy CSV was blocked. Not yet done: live deployment, app update during a drill, any physical iPad check |
 | Coach feedback | Add the date, observation, change and outcome after each trial |
 
 Keep the reusable parts small. Athlete IDs, practice sessions, event timestamps, corrections and video links may later support basketball or football. Keep volleyball scoring in its own module until another team has a concrete use case.
