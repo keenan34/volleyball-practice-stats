@@ -1,4 +1,5 @@
 import { isGrade, isServeType } from '../scoring/scoring'
+import { settingsProblem } from './settings'
 import { ValidationError, type BackupData } from './types'
 
 const FORMAT = 'volleyball-practice-stats'
@@ -23,7 +24,8 @@ const isReception = (r: unknown): r is Row =>
   (r.voidedAt === null || time(r.voidedAt))
 
 const VALID: Record<(typeof TABLES)[number], (r: Row) => boolean> = {
-  teams: (r) => text(r.name) && text(r.timeZone),
+  teams: (r) =>
+    text(r.name) && text(r.timeZone) && (r.settings === undefined || settingsProblem(r.settings) === null),
   players: (r) =>
     text(r.teamId) && text(r.displayName) && text(r.jersey) && typeof r.active === 'boolean' && time(r.createdAt),
   practices: (r) =>

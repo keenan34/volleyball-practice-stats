@@ -3,20 +3,14 @@ import { formatDate, repCount } from '../app/HomeScreen'
 import { go, message, useLoad, whileNotRecording } from '../app/hooks'
 import { Confirm, Jersey, Missing, PageHead } from '../app/ui'
 import { repCsv, repCsvFilename } from '../exports/repCsv'
+import { summaryCsv, summaryFilename } from '../exports/summaryCsv'
 import { saveFile } from '../exports/saveFile'
+import { GradeBar } from '../reports/GradeBar'
 import {
   floatTopspinDifference, formatGrade, formatRate, GRADES, scoreReps, SERVE_LABEL, SERVE_TYPES,
   type PassingMetrics,
 } from '../scoring/scoring'
 import type { Drill, PracticeRepository, Reception } from '../storage/types'
-
-function GradeBar({ m }: { m: PassingMetrics }) {
-  return (
-    <span className="bar" aria-hidden="true">
-      {GRADES.map((g) => m[`n${g}`] > 0 && <i key={g} className={`g${g}`} style={{ flexGrow: m[`n${g}`] }} />)}
-    </span>
-  )
-}
 
 function Cells({ m }: { m: PassingMetrics }) {
   if (m.reps === 0) return <td className="none" colSpan={9}>No reps</td>
@@ -125,10 +119,9 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
     })
   const discard = () =>
     change('Could not discard.', () => repository.discardPractice(practiceId), () => go('/'))
-  const exportReps = async () => {
+  const save = async (name: string, text: () => string) => {
     try {
-      const name = repCsvFilename(data)
-      const result = await saveFile(name, repCsv(data))
+      const result = await saveFile(name, text())
       setNote(result === 'cancelled' ? { text: 'Export cancelled.', bad: true } : { text: `Exported ${name}` })
     } catch (e) {
       setNote({ text: `Export failed: ${message(e)}`, bad: true })
@@ -139,7 +132,8 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
     <>
       <PageHead title={draft ? 'Practice so far' : 'Practice report'} sub={formatDate(practice.localDate)}>
         <a href="#/">Practices</a>
-        <button onClick={exportReps}>Export CSV</button>
+        <button onClick={() => save(repCsvFilename(data), () => repCsv(data))}>Export reps</button>
+        <button onClick={() => save(summaryFilename(practice), () => summaryCsv([data]))}>Export summary</button>
         {draft ? (
           <>
             <a href={`#/practice/${practiceId}/new-drill`}>Add a drill</a>

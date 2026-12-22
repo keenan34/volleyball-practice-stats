@@ -1,9 +1,25 @@
 import type { Grade, ServeType } from '../scoring/scoring'
 
+/** An average above `strong` is strong, below `low` needs work, and anything else is in between. */
+export interface Target {
+  low: number
+  strong: number
+}
+
+export interface ReportSettings {
+  targets: Partial<Record<ServeType, Target>>
+  /** Averages from fewer reps than this are marked as limited evidence. */
+  minReps: number
+}
+
+export const DEFAULT_SETTINGS: ReportSettings = { targets: {}, minReps: 20 }
+
 export interface Team {
   id: string
   name: string
   timeZone: string
+  /** Entered on the device. Missing until the coach sets targets. */
+  settings?: ReportSettings
 }
 
 export interface Player {
@@ -140,6 +156,9 @@ export interface PracticeRepository {
   listPractices(): Promise<PracticeListItem[]>
   createPractice(input: NewPractice): Promise<PracticeBundle>
   getPractice(id: string): Promise<PracticeBundle | null>
+  /** Every practice with its reps, oldest first. */
+  listBundles(): Promise<PracticeBundle[]>
+  saveSettings(settings: ReportSettings): Promise<void>
   apply(operation: Operation): Promise<'applied' | 'duplicate'>
   history(receptionId: string): Promise<Change[]>
   addDrill(practiceId: string, input: NewDrill): Promise<Drill>

@@ -45,7 +45,7 @@ test('records, undoes, survives reload, finishes and exports', async ({ page }) 
 
   const download = page.waitForEvent('download')
   await page.evaluate(() => { Object.defineProperty(navigator, 'canShare', { value: undefined }) })
-  await page.getByRole('button', { name: 'Export CSV' }).click()
+  await page.getByRole('button', { name: 'Export reps' }).click()
   const file = await download
   expect(file.suggestedFilename()).toMatch(/^serve-receive-reps_\d{4}-\d{2}-\d{2}_[\w-]{36}_\w+\.csv$/)
   const lines = (await readFile(await file.path(), 'utf8')).trim().split('\r\n')
@@ -102,7 +102,7 @@ test('follows the seven-step example in PLAN.md section 6', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Practice report' })).toBeVisible()
   await page.evaluate(() => { Object.defineProperty(navigator, 'canShare', { value: undefined }) })
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export CSV' }).click()
+  await page.getByRole('button', { name: 'Export reps' }).click()
   const rows = (await readFile(await (await download).path(), 'utf8')).trim().split('\r\n').slice(1)
   expect(rows).toHaveLength(5)
   expect(new Set(rows.map((r) => r.split(',').at(-1))).size).toBe(5)

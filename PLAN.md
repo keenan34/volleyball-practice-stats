@@ -90,10 +90,10 @@ M1a delivers screens 01–03 and a basic 04. M1b completes 04. M1c delivers 05 a
 
 ### M1c — Review
 
-- [ ] **M1c.1** Serve-receive report (screen 05) with session, date and serve-type filters.
-- [ ] **M1c.2** Player profile (screen 06). Compare with the pooled total for the same filter, including the player, and label it that way.
-- [ ] **M1c.3** Sort by topspin mean, show sample sizes and the coach’s color bands, and mark small samples “limited evidence”. Proposed limit: fewer than 20 reps. Confirm the limit and bands with the coach.
-- [ ] **M1c.4** Summary CSV. Every count matches the screen and the rep CSV.
+- [x] **M1c.1** Serve-receive report (screen 05) with session, date and serve-type filters.
+- [x] **M1c.2** Player profile (screen 06). Compare with the pooled total for the same filter, including the player, and label it that way.
+- [x] **M1c.3** Sort by topspin mean, show sample sizes and the coach’s color bands, and mark small samples “limited evidence”. Proposed limit: fewer than 20 reps. The coach enters the bands and limit on the device, so they stay out of this repository. A score exactly on a line counts as in between. Confirm the values with the coach.
+- [x] **M1c.4** Summary CSV. Every count matches the screen and the rep CSV.
 
 ### Courtside layout
 
@@ -268,10 +268,10 @@ Keep this section current across Claude Code and Codex sessions.
 | Item | Current state |
 |---|---|
 | Design | Nine-screen Figma flow with a single-rep demonstration |
-| Next task | M1c reports and player pages, then the pilot |
+| Next task | Try M1b and M1c on the iPad, then the pilot |
 | Pilot assumptions | One recorder, landscape tablet, 0–3 passing scale |
 | Open questions | Grade definitions, color bands and sample-size limit, roster workflow, export access, video timing and retention |
-| Implementation evidence | 2026-12-22: M1a and M1b live at lfc-volleyball-stats.web.app. 53 unit tests and 13 Chrome browser tests pass; WebKit runs all but the offline and update tests. The owner reported that M1a works on their iPad. Not yet done: M1b and the new design on a physical iPad |
+| Implementation evidence | 2026-12-22: M1a, M1b and M1c live at lfc-volleyball-stats.web.app. 63 unit tests and 15 Chrome browser tests pass; WebKit runs all but the offline and update tests. The owner reported that M1a works on their iPad. Not yet done: M1b, M1c and the new design on a physical iPad |
 | Coach feedback | Add the date, observation, change and outcome after each trial |
 
 Keep the reusable parts small. Athlete IDs, practice sessions, event timestamps, corrections and video links may later support basketball or football. Keep volleyball scoring in its own module until another team has a concrete use case.

@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { isGrade, isServeType } from '../scoring/scoring'
+import { settingsProblem } from './settings'
 import {
   StaleRevisionError,
   ValidationError,
@@ -15,6 +16,7 @@ import {
   type PracticeListItem,
   type PracticeRepository,
   type Reception,
+  type ReportSettings,
   type RestoreResult,
   type Team,
 } from './types'
@@ -171,6 +173,25 @@ export class DexiePracticeRepository implements PracticeRepository {
       }
       return { practice, drills: own, receptions: reps }
     })
+  }
+
+  async listBundles(): Promise<PracticeBundle[]> {
+    const { practices, drills, receptions } = this.db
+    return this.db.transaction('r', practices, drills, receptions, async () => {
+      const all = await practices.toArray()
+      all.sort(
+        (a, b) => a.localDate.localeCompare(b.localDate) || a.startedAt.localeCompare(b.startedAt),
+      )
+      const bundles: PracticeBundle[] = []
+      for (const { id } of all) bundles.push((await this.getPractice(id))!)
+      return bundles
+    })
+  }
+
+  async saveSettings(settings: ReportSettings): Promise<void> {
+    const problem = settingsProblem(settings)
+    if (problem) throw new ValidationError(problem)
+    await this.db.teams.update(TEAM.id, { settings })
   }
 
   /** The rep and its history entry are written together or not at all. */

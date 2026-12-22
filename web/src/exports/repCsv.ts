@@ -7,6 +7,11 @@ export const REP_COLUMNS = [
 
 const BOM = '\uFEFF'
 
+/** Joins finished rows into a file that Excel opens with accents intact. */
+export const csvFile = (rows: string[]): string => BOM + rows.join('\r\n') + '\r\n'
+
+export const fileStamp = (now: Date): string => now.toISOString().replace(/[-:]/g, '').replace('.', '')
+
 /** Stops a spreadsheet from running a user-entered label as a formula. */
 export const plainText = (value: string): string =>
   /^\s*[=+\-@\t\r]/.test(value) ? `'${value}` : value
@@ -34,10 +39,9 @@ export function repCsv({ practice, drills, receptions }: PracticeBundle): string
       )
     }
   }
-  return BOM + rows.join('\r\n') + '\r\n'
+  return csvFile(rows)
 }
 
 export function repCsvFilename(bundle: PracticeBundle, now = new Date()): string {
-  const stamp = now.toISOString().replace(/[-:]/g, '').replace('.', '')
-  return `serve-receive-reps_${bundle.practice.localDate}_${bundle.practice.id}_${stamp}.csv`
+  return `serve-receive-reps_${bundle.practice.localDate}_${bundle.practice.id}_${fileStamp(now)}.csv`
 }

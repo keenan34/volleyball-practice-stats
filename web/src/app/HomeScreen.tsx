@@ -51,6 +51,7 @@ export function HomeScreen({ repository, offline }: { repository: PracticeReposi
           <h1>LFC<br />Volleyball</h1>
           <a className="take-stats" href="#/new">Take stats</a>
           <nav>
+            <a href="#/reports">Reports</a>
             <a href="#/roster">Roster</a>
             <a href="#/backup">Backup</a>
           </nav>

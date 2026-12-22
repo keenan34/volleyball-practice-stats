@@ -2,6 +2,8 @@ import { useCallback } from 'react'
 import { LiveScreen } from '../practice/LiveScreen'
 import { NewDrillScreen } from '../practice/NewDrillScreen'
 import { ReviewScreen } from '../practice/ReviewScreen'
+import { PlayerScreen } from '../reports/PlayerScreen'
+import { ReportScreen } from '../reports/ReportScreen'
 import { RosterScreen } from '../roster/RosterScreen'
 import type { PracticeRepository } from '../storage/types'
 import { BackupScreen } from './BackupScreen'
@@ -36,6 +38,12 @@ export function App({ repository }: { repository: PracticeRepository }) {
       {route.screen === 'home' && <HomeScreen repository={repository} offline={shell.offline} />}
       {route.screen === 'roster' && <RosterScreen repository={repository} />}
       {route.screen === 'backup' && <BackupScreen repository={repository} />}
+      {route.screen === 'reports' &&
+        (route.playerId ? (
+          <PlayerScreen key={route.playerId} repository={repository} playerId={route.playerId} query={route.query} />
+        ) : (
+          <ReportScreen repository={repository} query={route.query} />
+        ))}
       {route.screen === 'new' && <NewDrillScreen key="new" repository={repository} team={team} practiceId={null} />}
       {route.screen === 'new-drill' && (
         <NewDrillScreen key={route.practiceId} repository={repository} team={team} practiceId={route.practiceId} />
