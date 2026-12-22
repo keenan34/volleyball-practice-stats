@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 
 /** The number, or initials for a player without one. */
 export const jerseyText = (number: string, label: string): string =>
@@ -15,8 +15,8 @@ export const Face = ({ photo, number, label }: { photo?: string; number: string;
   photo ? <img className="face" src={photo} alt="" width={56} height={56} /> : <Jersey number={number} label={label} />
 
 export function PageHead({
-  title, sub, photo, children,
-}: { title: string; sub?: string; photo?: string; children?: ReactNode }) {
+  title, sub, photo, photoName, children,
+}: { title: string; sub?: string; photo?: string; photoName?: string; children?: ReactNode }) {
   return (
     <header className={`page-head${photo ? ' with-photo' : ''}`}>
       <div className="page-head-in">
@@ -24,7 +24,7 @@ export function PageHead({
         <h1>{title}</h1>
         {sub && <p>{sub}</p>}
         <nav>{children}</nav>
-        {photo && <img className="portrait" src={photo} alt="" />}
+        {photo && <img className="portrait" src={photo} alt="" style={{ viewTransitionName: photoName } as CSSProperties} />}
       </div>
     </header>
   )

@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { repCount } from '../app/HomeScreen'
 import { message } from '../app/hooks'
-import { Jersey, PageHead } from '../app/ui'
+import { Face, PageHead } from '../app/ui'
 import { saveFile } from '../exports/saveFile'
 import { reportCsv, summaryFilename } from '../exports/summaryCsv'
 import {
@@ -9,9 +9,11 @@ import {
 } from '../scoring/scoring'
 import { useTeam } from '../cloud/session'
 import type { PracticeRepository, ReportSettings } from '../storage/types'
+import { buildBoard, isPassing } from './board'
+import { Court, GapBar, SkillSwitch } from './Court'
 import { Filters } from './Filters'
 import { GradeBar } from './GradeBar'
-import { lowestFirst, lowestWithEvidence, scoreSessions, standing, writeFilter } from './passing'
+import { scoreSessions, standing, writeFilter } from './passing'
 import { ReportTabs } from './StatsScreen'
 import { StandingTag } from './StandingTag'
 import { TargetsForm } from './TargetsForm'
@@ -37,6 +39,8 @@ export const signed = (value: number | null): string =>
 export function ReportScreen({ repository, query }: { repository: PracticeRepository; query: string }) {
   const { filter, report, error, reload } = useReport(repository, query)
   const { canManage, member } = useTeam()
+  // Topspin leads, because it answers the coach's first question.
+  const [picked, setPicked] = useState<ServeType>('topspin')
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
   const head = (
     <PageHead title="Passing report">
@@ -63,10 +67,14 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
   if (!report) return <>{head}<main className="page"><p>Adding up reps…</p></main></>
 
   const { settings, sessions, drafts, chosen, rows } = report
-  // Topspin leads, because it answers the coach's first question.
   const serves: ServeType[] = filter.serveType ? [filter.serveType] : ['topspin', 'float']
-  const lead = serves[0]!
-  const lowest = lowestWithEvidence(rows, lead, settings)
+  const lead = filter.serveType ?? picked
+  const board = buildBoard(lead, report)
+  const entries = new Map(board.entries.map((e) => [e.playerId, e]))
+  const [best, lowest] = [board.ranked[0], board.ranked.at(-1)]
+  // Anyone without a rep of this serve type goes last.
+  const place = (id: string) => (entries.has(id) ? board.entries.indexOf(entries.get(id)!) : 999)
+  const ordered = [...rows].sort((a, b) => place(a.playerId) - place(b.playerId) || a.label.localeCompare(b.label))
   const team = { float: scoreSessions(chosen, { serveType: 'float' }), topspin: scoreSessions(chosen, { serveType: 'topspin' }) }
   const dated = chosen.filter((s) => s.localDate !== null).length
   const undated = chosen.length > dated
@@ -90,13 +98,15 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
           <p>{sessions.length > 0 ? 'No finished practice matches these filters.' : 'Finish a practice and its reps appear here.'}</p>
         ) : (
           <section>
+            {!filter.serveType && <SkillSwitch skills={['topspin', 'float']} value={lead} onChange={(s) => isPassing(s) && setPicked(s)} />}
             <p className="answer" data-testid="answer">
-              {lowest
-                ? <>Lowest {SERVE_LABEL[lead].toLowerCase()} average: <strong>{lowest.label}</strong>, {formatGrade(lowest[lead].meanGrade)} over {repCount(lowest[lead].reps)}.</>
+              {best && lowest
+                ? <>Best on {SERVE_LABEL[lead].toLowerCase()}: <strong>{best.label}</strong>, {best.text}.{best !== lowest && <> Lowest: <strong>{lowest.label}</strong>, {lowest.text} over {repCount(lowest.n)}.</>}</>
                 : <>No passer has {settings.minReps} {SERVE_LABEL[lead].toLowerCase()} reps yet, so treat these averages as early signs.</>}
             </p>
+            <Court board={board} query={writeFilter(filter)} />
             <p className="quiet" data-testid="scope">
-              {repCount(shown)} from {[dated > 0 && `${dated} ${dated === 1 ? 'practice' : 'practices'}`, undated && 'undated Excel totals'].filter(Boolean).join(' and ')}, lowest {SERVE_LABEL[lead].toLowerCase()} average first. Select a passer for details.
+              {repCount(shown)} from {[dated > 0 && `${dated} ${dated === 1 ? 'practice' : 'practices'}`, undated && 'undated Excel totals'].filter(Boolean).join(' and ')}, best {SERVE_LABEL[lead].toLowerCase()} average first. Select a passer for details.
             </p>
             {hidden && <p className="quiet">Excel reps without a date are left out while a date is chosen.</p>}
             <div className="table-scroll">
@@ -112,10 +122,10 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
                   </tr>
                 </thead>
                 <tbody>
-                  {lowestFirst(rows, lead).map((r) => (
-                    <tr key={r.playerId}>
+                  {ordered.map((r) => (
+                    <tr key={r.playerId} style={{ viewTransitionName: `row-${r.playerId}` } as CSSProperties}>
                       <th scope="row">
-                        <a href={`#/reports/${r.playerId}${writeFilter(filter)}`}><Jersey number={r.jersey} label={r.label} />{r.label}</a>
+                        <a href={`#/reports/${r.playerId}${writeFilter(filter)}`}><span className="rank">{entries.get(r.playerId)?.rank ?? '–'}</span><Face photo={report.players.find((p) => p.id === r.playerId)?.photo} number={r.jersey} label={r.label} /><span>{r.label}{entries.has(r.playerId) && <GapBar entry={entries.get(r.playerId)!} />}</span></a>
                       </th>
                       {serves.map((s) => <ServeCells key={s} m={r[s]} serve={s} settings={settings} />)}
                       {serves.length === 2 && <td className="count gap" data-label="Float minus topspin">{signed(r.difference)}</td>}

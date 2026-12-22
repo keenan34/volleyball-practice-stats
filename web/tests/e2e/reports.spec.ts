@@ -30,7 +30,7 @@ test('answers who needs topspin reps, with evidence, filters and a player page',
 
   const rows = page.locator('.passers-table tbody tr')
   await expect(page.getByTestId('scope')).toContainText('7 reps from 2 practices,')
-  await expect(rows.locator('th')).toContainText(['Passer 21', 'Passer 12', 'Passer 08'])
+  await expect(rows.locator('th')).toContainText(['Passer 08', 'Passer 12', 'Passer 21'])
   await expect(page.getByTestId('answer')).toContainText('No passer has 20 topspin reps yet')
   await expect(rows.first()).toContainText('Limited evidence')
 
@@ -41,10 +41,10 @@ test('answers who needs topspin reps, with evidence, filters and a player page',
   await expect(page.getByRole('alert')).toContainText('Enter both Topspin targets')
   await topspin.getByLabel('Strong above').fill('1.9')
   await page.getByRole('button', { name: 'Save targets' }).click()
-  await expect(page.getByTestId('answer')).toHaveText('Lowest topspin average: Passer 12, 0.50 over 2 reps.')
+  await expect(page.getByTestId('answer')).toHaveText(/^Best on topspin: Passer 08, \d\.\d\d\. Lowest: Passer 12, 0\.50 over 2 reps\.$/)
   await expect(rows.nth(1)).toContainText('Needs work')
-  await expect(rows.nth(2)).toContainText('Strong')
-  await expect(rows.first()).toContainText('Limited evidence')
+  await expect(rows.nth(0)).toContainText('Strong')
+  await expect(rows.nth(2)).toContainText('Limited evidence')
 
   // The export matches the screen.
   await page.evaluate(() => { Object.defineProperty(navigator, 'canShare', { value: undefined }) })
@@ -72,8 +72,8 @@ test('answers who needs topspin reps, with evidence, filters and a player page',
   await expect(page.getByRole('heading', { name: 'Passing report' })).toBeVisible()
 
   await page.getByRole('combobox', { name: 'Serve' }).selectOption('float')
-  await expect(page.getByTestId('scope')).toContainText('2 reps from 2 practices, lowest float average first')
-  await expect(rows.locator('th')).toContainText(['Passer 12', 'Passer 08', 'Passer 21'])
+  await expect(page.getByTestId('scope')).toContainText('2 reps from 2 practices, best float average first')
+  await expect(rows.locator('th')).toContainText(['Passer 08', 'Passer 12', 'Passer 21'])
   await page.getByLabel('To', { exact: true }).fill('2026-01-01')
   await expect(page.getByText('No finished practice matches these filters.')).toBeVisible()
 })

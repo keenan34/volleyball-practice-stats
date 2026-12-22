@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { move } from './motion'
 
 export type Route =
   | { screen: 'home' | 'new' | 'backup' | 'import' | 'team' | 'bring' }
@@ -31,7 +32,15 @@ export const go = (path: string): void => {
 export function useRoute(): Route {
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
-    const update = () => setHash(location.hash)
+    let shown = location.hash
+    const update = () => {
+      const next = location.hash
+      // Recording must never wait for an animation.
+      const instant = parse(shown).screen === 'live' || parse(next).screen === 'live'
+      shown = next
+      if (instant) setHash(next)
+      else move(() => setHash(next))
+    }
     addEventListener('hashchange', update)
     return () => removeEventListener('hashchange', update)
   }, [])

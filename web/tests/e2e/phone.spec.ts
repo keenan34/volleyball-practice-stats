@@ -24,6 +24,7 @@ test('every screen fits a phone', async ({ page }) => {
   await fits(page, 'admin')
 
   await page.goto('/#/import')
+  await expect(page.getByRole('heading', { name: 'Import Excel' })).toBeVisible()
   await page.locator('input[type=file]').setInputFiles({ name: 's.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(workbook(CURRENT, OLD, OTHER)) })
   for (const name of ['Jo', 'Jo P']) await page.getByRole('combobox', { name, exact: true }).selectOption({ label: '7 Jordan Pike' })
   await fits(page, 'import')
@@ -53,12 +54,17 @@ test('every screen fits a phone', async ({ page }) => {
     await expect(page.locator('tbody tr').first()).toBeVisible()
     await fits(page, view)
   }
-  await page.getByRole('link', { name: 'Avery' }).click()
+  await page.locator('tbody').getByRole('link', { name: 'Avery' }).click()
   await expect(page.getByRole('heading', { name: 'By practice' })).toBeVisible()
   await fits(page, 'player')
+  await page.getByRole('link', { name: 'Compare with a teammate' }).click()
+  await expect(page.getByRole('heading', { name: 'Compare players' })).toBeVisible()
+  await expect(page.locator('.duels li').first()).toBeVisible()
+  await fits(page, 'compare')
   for (const [path, heading] of [['/#/', 'Finished practices'], ['/#/backup', 'Backup']] as const) {
     await page.goto(path)
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+    if (path === '/#/') await expect(page.locator('.court')).toBeVisible()
     await fits(page, heading)
   }
 })

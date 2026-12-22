@@ -1,7 +1,12 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { practicesToBring } from '../cloud/BringScreen'
 import { useTeam, type TeamSession } from '../cloud/session'
 import type { DexiePracticeRepository } from '../storage/dexieRepository'
+import { buildBoard, SKILLS, type Skill } from '../reports/board'
+import { Court, SkillSwitch } from '../reports/Court'
+import { scoreSessions, type Session } from '../reports/passing'
+import { PracticeLane, TeamMeter } from '../reports/PracticeLane'
+import { useReport } from '../reports/useReport'
 import type { PracticeListItem } from '../storage/types'
 import { useLoad, type OfflineState } from './hooks'
 import { lastBackupAt } from './lastBackup'
@@ -25,10 +30,9 @@ export const repCount = (n: number): string => `${n} ${n === 1 ? 'rep' : 'reps'}
 
 function PracticeRow({ item }: { item: PracticeListItem }) {
   const { practice, drillNames, activeReps } = item
-  const draft = practice.status === 'draft'
   return (
     <li>
-      <a className={`practice${draft ? ' draft' : ''}`} href={`#/practice/${practice.id}${draft ? '' : '/review'}`}>
+      <a className="practice draft" href={`#/practice/${practice.id}`}>
         <time dateTime={practice.localDate}>
           {part(practice.localDate, { month: 'short' })} <b>{part(practice.localDate, { day: 'numeric' })}</b>
         </time>
@@ -36,9 +40,62 @@ function PracticeRow({ item }: { item: PracticeListItem }) {
           <strong>{drillNames.join(', ')}</strong>
           <span>{repCount(activeReps)}</span>
         </span>
-        <span className="go">{draft ? 'Resume' : 'View report'}</span>
+        <span className="go">Resume</span>
       </a>
     </li>
+  )
+}
+
+/** A finished practice, recorded here or on one day of the Excel sheet. */
+function SessionRow({ session: s }: { session: Session }) {
+  const m = { float: scoreSessions([s], { serveType: 'float' }), topspin: scoreSessions([s], { serveType: 'topspin' }) }
+  return (
+    <li>
+      <a className="practice" href={s.source === 'app' ? `#/practice/${s.id}/review` : `#/reports?practice=${s.id}`}>
+        {s.localDate
+          ? <time dateTime={s.localDate}>{part(s.localDate, { month: 'short' })} <b>{part(s.localDate, { day: 'numeric' })}</b></time>
+          : <span className="undated">No date</span>}
+        <span className="practice-name">
+          <strong>{s.source === 'excel' ? 'From Excel' : s.title}</strong>
+          <span>{repCount(m.float.reps + m.topspin.reps)}</span>
+        </span>
+        <PracticeLane m={m} />
+        <span className="go">View report</span>
+      </a>
+    </li>
+  )
+}
+
+/** Where everyone stands, before opening a single report. */
+function TeamNow({ repository }: { repository: DexiePracticeRepository }) {
+  const { report } = useReport(repository, '')
+  const [picked, setPicked] = useState<Skill>('topspin')
+  if (!report) return null
+  const boards = SKILLS.map((s) => buildBoard(s.skill, report)).filter((b) => b.entries.length > 0)
+  const board = boards.find((b) => b.skill === picked) ?? boards[0]
+  if (!board) return null
+  const team = (serveType: 'float' | 'topspin') => scoreSessions(report.chosen, { serveType })
+  return (
+    <>
+      <section>
+        <h2>Who’s ahead</h2>
+        <SkillSwitch skills={boards.map((b) => b.skill)} value={board.skill} onChange={setPicked} />
+        <Court board={board} />
+        <div className="next-links">
+          <a className="button" href="#/reports?view=players">Rank everyone</a>
+          <a className="button" href="#/reports?view=compare">Compare two players</a>
+        </div>
+      </section>
+      {team('float').reps + team('topspin').reps > 0 && (
+        <section>
+          <h2>Team passing</h2>
+          <div className="meters">
+            <TeamMeter serve="float" m={team('float')} target={report.settings.targets.float} />
+            <TeamMeter serve="topspin" m={team('topspin')} target={report.settings.targets.topspin} />
+          </div>
+        </section>
+      )}
+    </>
   )
 }
 
@@ -58,7 +115,8 @@ export function HomeScreen({ repository, offline }: { repository: DexiePracticeR
     useCallback(async () => (member ? practicesToBring(repository) : 0), [repository, member]),
   )
   const drafts = data?.filter((i) => i.practice.status === 'draft') ?? []
-  const finished = data?.filter((i) => i.practice.status === 'finished') ?? []
+  const { report } = useReport(repository, '')
+  const finished = [...(report?.sessions ?? [])].reverse()
   const backedUp = lastBackupAt()
   return (
     <>
@@ -102,10 +160,12 @@ export function HomeScreen({ repository, offline }: { repository: DexiePracticeR
             <ul className="practices">{drafts.map((i) => <PracticeRow key={i.practice.id} item={i} />)}</ul>
           </section>
         )}
+        <TeamNow repository={repository} />
         <section>
           <h2>Finished practices</h2>
-          {data && finished.length === 0 && <p className="quiet">None yet. Finish a practice and its report appears here.</p>}
-          <ul className="practices">{finished.map((i) => <PracticeRow key={i.practice.id} item={i} />)}</ul>
+          {finished.length > 0 && <p className="lane-key"><i className="dot float" /> Float <i className="dot topspin" /> Topspin <span>Averages from 0 to 3. Newest first.</span></p>}
+          {report && finished.length === 0 && <p className="quiet">None yet. Finish a practice and its report appears here.</p>}
+          <ul className="practices">{finished.map((s) => <SessionRow key={s.id} session={s} />)}</ul>
         </section>
         <footer className="quiet">
           <p>

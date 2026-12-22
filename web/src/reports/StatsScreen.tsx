@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useTeam } from '../cloud/session'
 import { message } from '../app/hooks'
-import { Jersey, PageHead } from '../app/ui'
+import { Face, PageHead } from '../app/ui'
 import { saveFile } from '../exports/saveFile'
 import { statsCsv, statsFilename } from '../exports/statsCsv'
 import type { PracticeRepository } from '../storage/types'
@@ -9,6 +9,8 @@ import {
   CONTEXTS, efficiency, formatEfficiency, formatPercent, goodRate, headline, inRate, statRows, teamRow, VIEWS,
   type ReportView, type StatRow, type StatView, type Tally,
 } from './stats'
+import { buildBoard } from './board'
+import { Court, GapBar } from './Court'
 import { useReport } from './useReport'
 
 export const ReportTabs = ({ current }: { current: ReportView }) => (
@@ -56,7 +58,11 @@ export function StatsScreen({ repository, view }: { repository: PracticeReposito
   const rows = report ? statRows(report.history, report.players, view) : []
   const text = TEXT[view]
   const minReps = report?.settings.minReps ?? 0
-  const best = rows.find((r) => view === 'short-court' || r.all.total >= minReps)
+  const board = report && buildBoard(view, report)
+  const entries = new Map(board?.entries.map((e) => [e.playerId, e]))
+  // The board puts anyone without enough reps last.
+  const ordered = [...entries.keys()].flatMap((id) => rows.find((r) => r.playerId === id) ?? [])
+  const best = rows.find((r) => r.playerId === board?.ranked[0]?.playerId)
   const save = async () => {
     try {
       const name = statsFilename(view)
@@ -87,14 +93,15 @@ export function StatsScreen({ repository, view }: { repository: PracticeReposito
                 {view === 'short-court' ? `${best.all.good}–${best.all.bad}` : `${formatEfficiency(headline(view, best.all))} over ${best.all.total} ${text.unit}`}.
               </p>
             )}
+            {board && <Court board={board} />}
             <p className="quiet">Totals from the Excel workbook, best first. They have no dates. {text.how}</p>
             <div className="table-scroll">
               <table className={`passers-table stats-table cards ${view}-table`}>
                 <thead><tr><th scope="col">Player</th>{HEADS[view].map((h) => <th scope="col" key={h}>{h}</th>)}</tr></thead>
                 <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.playerId}>
-                      <th scope="row"><a href={`#/reports/${r.playerId}`}><Jersey number={r.jersey} label={r.label} />{r.label}</a></th>
+                  {ordered.map((r) => (
+                    <tr key={r.playerId} style={{ viewTransitionName: `row-${r.playerId}` } as CSSProperties}>
+                      <th scope="row"><a href={`#/reports/${r.playerId}`}><span className="rank">{entries.get(r.playerId)?.rank ?? '–'}</span><Face photo={entries.get(r.playerId)?.photo} number={r.jersey} label={r.label} /><span>{r.label}<GapBar entry={entries.get(r.playerId)!} /></span></a></th>
                       <Cells view={view} row={r} minReps={minReps} />
                     </tr>
                   ))}

@@ -4,6 +4,7 @@ import { LiveScreen } from '../practice/LiveScreen'
 import { NewDrillScreen } from '../practice/NewDrillScreen'
 import { ReviewScreen } from '../practice/ReviewScreen'
 import { PlayerScreen } from '../reports/PlayerScreen'
+import { CompareScreen } from '../reports/CompareScreen'
 import { PlayersScreen } from '../reports/PlayersScreen'
 import { ReportScreen } from '../reports/ReportScreen'
 import { VIEWS, type StatView } from '../reports/stats'
@@ -23,6 +24,7 @@ export function App({ repository }: { repository: DexiePracticeRepository }) {
   // #/reports?view=attacking and so on. Anything else is the passing report.
   const asked = route.screen === 'reports' && !route.playerId ? new URLSearchParams(route.query).get('view') : null
   const showPlayers = asked === 'players'
+  const showCompare = asked === 'compare'
   const statView = VIEWS.some((v) => v.view === asked) && asked !== 'passing' && !showPlayers ? (asked as StatView) : null
   const { data: team, error } = useLoad(useCallback(() => repository.initialize(), [repository]))
 
@@ -51,9 +53,10 @@ export function App({ repository }: { repository: DexiePracticeRepository }) {
       {route.screen === 'bring' && member && <BringScreen repository={repository} />}
       {route.screen === 'import' && canManage && <ImportScreen repository={repository} />}
       {route.screen === 'backup' && <BackupScreen repository={repository} />}
+      {showCompare && route.screen === 'reports' && <CompareScreen repository={repository} query={route.query} />}
       {showPlayers && <PlayersScreen repository={repository} />}
       {statView && <StatsScreen key={statView} repository={repository} view={statView} />}
-      {route.screen === 'reports' && !statView && !showPlayers &&
+      {route.screen === 'reports' && !statView && !showPlayers && !showCompare &&
         (route.playerId ? (
           <PlayerScreen key={route.playerId} repository={repository} playerId={route.playerId} query={route.query} />
         ) : (

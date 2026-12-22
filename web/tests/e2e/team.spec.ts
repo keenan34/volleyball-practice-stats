@@ -68,6 +68,7 @@ test('a second device gets the roster, import and practice, including reps recor
   await synced(one)
   await addRoster(one)
   await one.goto('/#/import')
+  await expect(one.getByRole('heading', { name: 'Import Excel' })).toBeVisible()
   await one.locator('input[type=file]').setInputFiles({ name: 's.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(workbook(CURRENT, OLD, OTHER)) })
   await one.getByRole('combobox', { name: 'Jo', exact: true }).selectOption({ label: '7 Jordan Pike' })
   await one.getByRole('combobox', { name: 'Jo P', exact: true }).selectOption({ label: '7 Jordan Pike' })

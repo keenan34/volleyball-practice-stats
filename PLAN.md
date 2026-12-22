@@ -245,6 +245,8 @@ The device keeps the working copy, so recording never waits for the network. `we
 - [ ] Sign in with a real account on the iPad.
 - [x] Roster editing moved to Admin. Reports open on a Players tab with everyone’s main numbers and photos. Photos are stored with the roster in the private database, never in this repository.
 - [x] Every screen fits a phone from 360 px wide, checked by `web/tests/e2e/phone.spec.ts`. The iPad layout is unchanged.
+- [x] Better and worse at a glance: a court where the net is the team average, ranks and colors for every skill, a two-player comparison, and practice reports that rank passers against their usual average. Home lists Excel days as practices. `web/src/reports/board.ts` holds the ranking rules. A practice ranks anyone with 5 reps, which the coach has not confirmed.
+- [ ] Record serving, attacking and short court during practice. The Figma file offers these on the new practice screen.
 - [ ] Seasons. Server-side backups need a billing account, so until then use **Backup** in the app.
 - [ ] Agree with staff on who may export data and how long to keep it.
 

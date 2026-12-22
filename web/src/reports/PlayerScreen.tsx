@@ -4,6 +4,7 @@ import {
   formatGrade, formatRate, GRADES, SERVE_LABEL, SERVE_TYPES, type PassingMetrics,
 } from '../scoring/scoring'
 import type { PracticeRepository } from '../storage/types'
+import { buildBoard, ordinal, SKILLS } from './board'
 import { Filters, sessionName } from './Filters'
 import { GradeBar } from './GradeBar'
 import { scoreSessions, standing, writeFilter } from './passing'
@@ -31,12 +32,34 @@ export function PlayerScreen({
   const player = players.find((p) => p.id === playerId)
   const label = row?.label ?? player?.displayName ?? 'Unknown passer'
   const serves = SERVE_TYPES.filter((s) => !filter.serveType || s === filter.serveType)
+  const boards = SKILLS.map(({ skill, label: name }) => ({ skill, name, board: buildBoard(skill, report) }))
+    .flatMap((b) => { const me = b.board.entries.find((e) => e.playerId === playerId); return me ? [{ ...b, me }] : [] })
   const own = chosen.filter((s) => s.passers.has(playerId)).reverse()
 
   return (
     <>
-      <PageHead title={label} photo={player?.photo} sub={(row?.jersey || player?.jersey) && `Number ${row?.jersey || player?.jersey}`}>{back}</PageHead>
+      <PageHead title={label} photoName={`player-${playerId}`} photo={player?.photo} sub={(row?.jersey || player?.jersey) && `Number ${row?.jersey || player?.jersey}`}>{back}</PageHead>
       <main className="page wide">
+        {boards.length > 0 && (
+          <section aria-label="Against the team">
+            <h2>Against the team</h2>
+            <p className="quiet">Each line is a teammate, worst to best. {label} is the marker. The tall line is the team average.</p>
+            <ul className="places">
+              {boards.map(({ skill, name, board, me }) => (
+                <li key={skill} className={me.tone ?? 'limited'}>
+                  <strong>{name}</strong>
+                  <span className="place-line" aria-hidden="true">
+                    {board.ranked.map((e) => <i key={e.playerId} style={{ left: `${50 + e.offset * 48}%` }} />)}
+                    <i className="mid" /><i className="me" style={{ left: `${50 + me.offset * 48}%` }} />
+                  </span>
+                  <b className="mean">{me.text}</b>
+                  <span>{me.rank === null ? `Only ${me.n} ${board.unit}` : `${ordinal(me.rank)} of ${board.ranked.length}`}</span>
+                </li>
+              ))}
+            </ul>
+            <a className="button" href={`#/reports?view=compare&a=${playerId}`}>Compare with a teammate</a>
+          </section>
+        )}
         <Filters path={`/reports/${playerId}`} filter={filter} sessions={sessions} />
         {!row ? (
           <p>{label} has no passing reps that match these filters.</p>

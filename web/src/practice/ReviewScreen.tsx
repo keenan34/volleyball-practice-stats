@@ -6,6 +6,7 @@ import { repCsv, repCsvFilename } from '../exports/repCsv'
 import { summaryCsv, summaryFilename } from '../exports/summaryCsv'
 import { saveFile } from '../exports/saveFile'
 import { GradeBar } from '../reports/GradeBar'
+import { PracticeBoard } from './PracticeBoard'
 import {
   floatTopspinDifference, formatGrade, formatRate, GRADES, scoreReps, SERVE_LABEL, SERVE_TYPES,
   type PassingMetrics,
@@ -29,6 +30,8 @@ function Cells({ m }: { m: PassingMetrics }) {
 function DrillReport({ drill, reps, draft }: { drill: Drill; reps: Reception[]; draft: boolean }) {
   const byServe = SERVE_TYPES.map((serveType) => ({ serveType, m: scoreReps(reps, { serveType }) }))
   const difference = floatTopspinDifference(byServe[0]!.m, byServe[1]!.m)
+  const played = drill.lineup.filter((e) => reps.some((r) => r.playerId === e.playerId && r.voidedAt === null))
+  const idle = drill.lineup.filter((e) => !played.includes(e))
   const path = `#/practice/${drill.practiceId}/drill/${drill.id}`
   return (
     <section className="drill" aria-label={drill.name}>
@@ -51,7 +54,7 @@ function DrillReport({ drill, reps, draft }: { drill: Drill; reps: Reception[]; 
               <th scope="col">Grade 0</th><th scope="col">Grade 2+</th>
             </tr>
           </thead>
-          {drill.lineup.map((e) => (
+          {played.map((e) => (
             <tbody key={e.playerId}>
               {SERVE_TYPES.map((serveType, i) => (
                 <tr key={serveType}>
@@ -75,6 +78,7 @@ function DrillReport({ drill, reps, draft }: { drill: Drill; reps: Reception[]; 
           </tfoot>
         </table>
       </div>
+      {idle.length > 0 && <p className="quiet">No reps: {idle.map((e) => e.label).join(', ')}.</p>}
       <p>
         {difference === null
           ? 'Record both serve types to compare them.'
@@ -145,6 +149,7 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
       </PageHead>
       <main className="page wide">
         {note && <p className={note.bad ? 'alert' : 'note'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
+        {total > 0 && <PracticeBoard repository={repository} bundle={data} />}
         {drills.length > 1 && <p data-testid="practice-total">{repCount(total)} across {drills.length} drills</p>}
         {drills.map((drill) => (
           <DrillReport key={drill.id} drill={drill} draft={draft} reps={receptions.filter((r) => r.drillId === drill.id)} />

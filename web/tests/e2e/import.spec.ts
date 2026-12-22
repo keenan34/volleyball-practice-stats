@@ -20,6 +20,7 @@ test('pastes a roster, imports the workbook once, and reports it', async ({ page
   await expect(page.locator('.players img.face')).toHaveCount(1)
 
   await page.goto('/#/import')
+  await expect(page.getByRole('heading', { name: 'Import Excel' })).toBeVisible()
   const file = { name: 'stats.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(workbook(CURRENT, OLD, OTHER)) }
   await page.locator('input[type=file]').setInputFiles(file)
   const save = page.getByRole('button', { name: /^Import \d+ reps/ })
@@ -62,3 +63,33 @@ test('pastes a roster, imports the workbook once, and reports it', async ({ page
   await expect(page.getByTestId('answer')).toHaveText('Best record: Avery Stone, 3–1.')
   expect(outside).toEqual([])
 })
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`players move between skills with motion set to ${reducedMotion}`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Reads Chrome’s list of running animations.')
+    await page.emulateMedia({ reducedMotion })
+    await page.goto('/#/team')
+    await page.getByLabel('Roster text').fill('4 Avery Stone\n7 Jordan Pike')
+    await page.getByRole('button', { name: 'Add 2 players' }).click()
+    await expect(page.getByRole('status')).toContainText('Added 2 players.')
+    await page.goto('/#/import')
+    await expect(page.getByRole('heading', { name: 'Import Excel' })).toBeVisible()
+    await page.locator('input[type=file]').setInputFiles({ name: 's.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(workbook(CURRENT, OLD, OTHER)) })
+    for (const name of ['Jo', 'Jo P']) await page.getByRole('combobox', { name, exact: true }).selectOption({ label: '7 Jordan Pike' })
+    await page.getByRole('button', { name: /^Import 14 reps/ }).click()
+    await expect(page.getByRole('status')).toContainText('Imported')
+    await page.goto('/#/')
+    await expect(page.locator('.court')).toBeVisible()
+    await page.waitForTimeout(1200)
+    const moving = await page.evaluate(async () => {
+      const button = [...document.querySelectorAll<HTMLElement>('.segments button')].find((b) => b.textContent === 'Short court')!
+      button.click()
+      await new Promise((r) => setTimeout(r, 150))
+      return document.getAnimations().filter((a) => (a.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition')).length
+    })
+    if (reducedMotion === 'reduce') expect(moving).toBe(0)
+    else expect(moving).toBeGreaterThan(0)
+    await expect(page.getByRole('button', { name: 'Short court' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.token').first()).toContainText('%')
+  })
+}
