@@ -1,0 +1,27 @@
+# Private athlete data: never commit
+*.xls*
+*.xlsx
+*.ods
+*.csv
+*.tsv
+*.dvw
+private/
+exports/
+backups/
+*.backup.json
+*-backup*.json
+.env*
+*service-account*.json
+*credentials*.json
+~$*
+
+node_modules/
+dist/
+dev-dist/
+coverage/
+test-results/
+playwright-report/
+.firebase/
+*.log
+*.tsbuildinfo
+.claude/

@@ -1,0 +1,26 @@
+import { defineConfig, devices } from '@playwright/test'
+
+const landscape = { viewport: { width: 1024, height: 768 }, hasTouch: true }
+
+export default defineConfig({
+  testDir: 'tests/e2e',
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure', acceptDownloads: true },
+  webServer: {
+    command: 'npm run preview -- --port 4173 --strictPort',
+    url: 'http://localhost:4173',
+    reuseExistingServer: false,
+  },
+  projects: [
+    {
+      name: 'chrome',
+      // Locally use installed Chrome; CI installs Playwright's own browsers.
+      use: { ...devices['Desktop Chrome'], ...landscape, channel: process.env.CI ? undefined : 'chrome' },
+    },
+    ...(process.env.CI
+      ? [{ name: 'webkit-ipad', use: { ...devices['iPad (gen 7) landscape'] }, grepInvert: /@offline/ }]
+      : []),
+  ],
+})
