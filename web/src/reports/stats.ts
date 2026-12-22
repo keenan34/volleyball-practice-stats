@@ -1,7 +1,9 @@
 import type { AttackContext, HistoricalStat, History, Player, StatKind } from '../storage/types'
 
 export type StatView = 'attacking' | 'serving' | 'short-court'
-export const VIEWS: { view: 'passing' | StatView; label: string }[] = [
+export type ReportView = 'players' | 'passing' | StatView
+export const VIEWS: { view: ReportView; label: string }[] = [
+  { view: 'players', label: 'Players' },
   { view: 'passing', label: 'Passing' }, { view: 'attacking', label: 'Attacking' },
   { view: 'serving', label: 'Serving' }, { view: 'short-court', label: 'Short court' },
 ]

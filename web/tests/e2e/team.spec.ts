@@ -26,12 +26,12 @@ async function signIn(page: Page, email: string) {
 }
 const synced = (page: Page) => expect(page.getByTestId('sync')).toContainText('Everything is saved to the team.', { timeout: 20_000 })
 async function resync(page: Page) {
-  await page.goto('/#/roster')
+  await page.goto('/#/reports')
   await page.goto('/#/')
   await page.evaluate(() => dispatchEvent(new Event('focus')))
 }
 async function addRoster(page: Page) {
-  await page.goto('/#/roster')
+  await page.goto('/#/team')
   await page.getByLabel('Roster text').fill('4 Avery Stone\n7 Jordan Pike')
   await page.getByRole('button', { name: 'Add 2 players' }).click()
   await page.goto('/#/')
@@ -44,14 +44,15 @@ test('a stranger sees nothing, and an admin lets a coach in', async ({ browser }
   const admin = await device(browser, ADMIN)
   await admin.getByRole('link', { name: 'Admin' }).click()
   await admin.getByLabel('Google email').fill('Coach@Test.example')
-  await admin.getByLabel('Name').fill('Sam')
+  await admin.getByRole('region', { name: 'People' }).getByLabel('Name').fill('Sam')
   await admin.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(admin.getByRole('status')).toContainText(`Added ${COACH}`)
   await coach.getByRole('button', { name: 'Try again' }).click()
   await expect(coach.getByRole('link', { name: 'Account' })).toBeVisible()
   // Coaches cannot manage.
-  await coach.goto('/#/roster')
-  await expect(coach.getByText('Ask an admin to change the roster')).toBeVisible()
+  await coach.goto('/#/team')
+  await expect(coach.getByRole('heading', { name: 'Account' })).toBeVisible()
+  await expect(coach.getByRole('region', { name: 'Roster' })).toHaveCount(0)
   await expect(coach.getByLabel('Roster text')).toHaveCount(0)
 
   await admin.getByRole('button', { name: `Remove ${COACH}` }).click()
@@ -111,7 +112,7 @@ test('practices from before signing in can be added, matched to the team’s pla
   const page = await (await browser.newContext()).newPage()
   await page.goto('/')
   await page.getByRole('button', { name: 'Use without signing in' }).click()
-  await page.goto('/#/roster')
+  await page.goto('/#/team')
   await page.getByLabel('Roster text').fill('4 Avery Stone')
   await page.getByRole('button', { name: 'Add 1 player' }).click()
   await expect(page.getByRole('status')).toContainText('Added 1 player')
@@ -128,7 +129,7 @@ test('practices from before signing in can be added, matched to the team’s pla
   await expect(page.getByRole('status')).toContainText('Added 1 practice')
   await page.goto('/#/')
   await synced(page)
-  await page.goto('/#/roster')
+  await page.goto('/#/team')
   await expect(page.locator('.players li')).toHaveCount(2)
 
   await resync(admin)

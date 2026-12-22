@@ -29,7 +29,11 @@ export interface Player {
   jersey: string
   active: boolean
   createdAt: string
+  /** A small JPEG data URL. Missing without a photo. */
+  photo?: string
 }
+
+export type PlayerPatch = Partial<Pick<Player, 'displayName' | 'jersey' | 'active' | 'photo'>>
 
 export interface Practice {
   id: string
@@ -215,7 +219,7 @@ export interface PracticeRepository {
   addPlayer(input: { displayName: string; jersey: string }): Promise<Player>
   updatePlayer(
     id: string,
-    patch: Partial<Pick<Player, 'displayName' | 'jersey' | 'active'>>,
+    patch: PlayerPatch,
   ): Promise<void>
   listPractices(): Promise<PracticeListItem[]>
   createPractice(input: NewPractice): Promise<PracticeBundle>

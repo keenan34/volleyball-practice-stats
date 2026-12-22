@@ -181,3 +181,15 @@ describe('attacking, serving and short court', () => {
     expect(await repo.db.historicalStats.count()).toBe(8)
   })
 })
+
+it('accepts only small JPEG photos', async () => {
+  const repo = new DexiePracticeRepository(`photo-${crypto.randomUUID()}`)
+  await repo.initialize()
+  const [p] = await repo.listPlayers()
+  const photo = 'data:image/jpeg;base64,/9j/4AAQ'
+  await repo.updatePlayer(p!.id, { photo })
+  expect(parseBackup(serializeBackup(await repo.exportData())).data.players.find((x) => x.id === p!.id)?.photo).toBe(photo)
+  for (const bad of ['https://example.com/a.jpg', 'data:image/svg+xml;base64,AAAA', `${photo}${'A'.repeat(60_000)}`]) {
+    await expect(repo.updatePlayer(p!.id, { photo: bad })).rejects.toThrow('cannot be used')
+  }
+})

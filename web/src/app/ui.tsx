@@ -10,14 +10,21 @@ export const Jersey = ({ number, label }: { number: string; label: string }) => 
   </span>
 )
 
-export function PageHead({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
+/** The player's photo, or their number plate without one. The name is always beside it. */
+export const Face = ({ photo, number, label }: { photo?: string; number: string; label: string }) =>
+  photo ? <img className="face" src={photo} alt="" width={56} height={56} /> : <Jersey number={number} label={label} />
+
+export function PageHead({
+  title, sub, photo, children,
+}: { title: string; sub?: string; photo?: string; children?: ReactNode }) {
   return (
-    <header className="page-head">
+    <header className={`page-head${photo ? ' with-photo' : ''}`}>
       <div className="page-head-in">
         <a className="wordmark" href="#/">LFC Volleyball</a>
         <h1>{title}</h1>
         {sub && <p>{sub}</p>}
         <nav>{children}</nav>
+        {photo && <img className="portrait" src={photo} alt="" />}
       </div>
     </header>
   )

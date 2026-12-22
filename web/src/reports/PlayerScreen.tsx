@@ -22,7 +22,7 @@ export function PlayerScreen({
   repository, playerId, query,
 }: { repository: PracticeRepository; playerId: string; query: string }) {
   const { filter, report, error } = useReport(repository, query)
-  const back = <a href={`#/reports${writeFilter(filter)}`}>All players</a>
+  const back = <><a href="#/reports?view=players">All players</a><a href={`#/reports${writeFilter(filter)}`}>Passing report</a></>
   if (error) return <><PageHead title="Passer">{back}</PageHead><main className="page"><p className="alert" role="alert">{error}</p></main></>
   if (!report) return <><PageHead title="Passer">{back}</PageHead><main className="page"><p>Adding up reps…</p></main></>
 
@@ -35,7 +35,7 @@ export function PlayerScreen({
 
   return (
     <>
-      <PageHead title={label} sub={(row?.jersey || player?.jersey) && `Number ${row?.jersey || player?.jersey}`}>{back}</PageHead>
+      <PageHead title={label} photo={player?.photo} sub={(row?.jersey || player?.jersey) && `Number ${row?.jersey || player?.jersey}`}>{back}</PageHead>
       <main className="page wide">
         <Filters path={`/reports/${playerId}`} filter={filter} sessions={sessions} />
         {!row ? (

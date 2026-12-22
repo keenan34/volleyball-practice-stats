@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { isGrade, isServeType } from '../scoring/scoring'
+import { isPhoto } from '../roster/photo'
 import { settingsProblem } from './settings'
 import {
   StaleRevisionError,
@@ -17,6 +18,7 @@ import {
   type NewPractice,
   type Operation,
   type Player,
+  type PlayerPatch,
   type Practice,
   type PracticeBundle,
   type PracticeListItem,
@@ -146,9 +148,10 @@ export class DexiePracticeRepository implements PracticeRepository {
 
   async updatePlayer(
     id: string,
-    patch: Partial<Pick<Player, 'displayName' | 'jersey' | 'active'>>,
+    patch: PlayerPatch,
   ): Promise<void> {
     const next = { ...patch }
+    if (next.photo !== undefined && !isPhoto(next.photo)) throw new ValidationError('That photo cannot be used.')
     if (next.displayName !== undefined) {
       next.displayName = next.displayName.trim()
       if (!next.displayName) throw new ValidationError('Enter a player name.')

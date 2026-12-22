@@ -67,10 +67,9 @@ export function HomeScreen({ repository, offline }: { repository: DexiePracticeR
           <h1>LFC<br />Volleyball</h1>
           <a className="take-stats" href="#/new">Take stats</a>
           <nav>
-            <a href="#/reports">Reports</a>
-            <a href="#/roster">Roster</a>
+            <a href="#/reports?view=players">Reports</a>
             <a href="#/backup">Backup</a>
-            {member && <a href="#/team">{member.role === 'admin' ? 'Admin' : 'Account'}</a>}
+            <a href="#/team">{team.canManage ? 'Admin' : 'Account'}</a>
           </nav>
         </div>
       </header>

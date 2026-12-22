@@ -243,6 +243,7 @@ The device keeps the working copy, so recording never waits for the network. `we
 - [x] Roster and Excel history uploaded by the owner's request. The owner reported that the coach's approval covers online storage.
 - [x] Turn on Google sign-in and release.
 - [ ] Sign in with a real account on the iPad.
+- [x] Roster editing moved to Admin. Reports open on a Players tab with everyone’s main numbers and photos. Photos are stored with the roster in the private database, never in this repository.
 - [ ] Seasons. Server-side backups need a billing account, so until then use **Backup** in the app.
 - [ ] Agree with staff on who may export data and how long to keep it.
 

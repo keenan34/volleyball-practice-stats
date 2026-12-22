@@ -1,4 +1,5 @@
 import { isGrade, isServeType } from '../scoring/scoring'
+import { isPhoto } from '../roster/photo'
 import { settingsProblem } from './settings'
 import { ValidationError, type BackupData } from './types'
 
@@ -29,7 +30,8 @@ const VALID: Record<(typeof TABLES)[number], (r: Row) => boolean> = {
   teams: (r) =>
     text(r.name) && text(r.timeZone) && (r.settings === undefined || settingsProblem(r.settings) === null),
   players: (r) =>
-    text(r.teamId) && text(r.displayName) && text(r.jersey) && typeof r.active === 'boolean' && time(r.createdAt),
+    text(r.teamId) && text(r.displayName) && text(r.jersey) && typeof r.active === 'boolean' && time(r.createdAt) &&
+    (r.photo === undefined || isPhoto(r.photo)),
   practices: (r) =>
     text(r.teamId) && text(r.localDate) && /^\d{4}-\d{2}-\d{2}$/.test(r.localDate) &&
     (r.status === 'draft' || r.status === 'finished') && time(r.startedAt) &&

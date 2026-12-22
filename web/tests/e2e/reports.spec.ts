@@ -25,6 +25,8 @@ test('answers who needs topspin reps, with evidence, filters and a player page',
   await practice(page, '2026-10-08', [['Passer 12', 'Topspin', 0], ['Passer 12', 'Float', 2], ['Passer 21', 'Topspin', 0]])
   await page.goto('/#/')
   await page.getByRole('link', { name: 'Reports' }).click()
+  await expect(page.locator('tbody tr')).toHaveCount(3)
+  await page.getByRole('link', { name: 'Passing', exact: true }).click()
 
   const rows = page.locator('.passers-table tbody tr')
   await expect(page.getByTestId('scope')).toContainText('7 reps from 2 practices,')
@@ -65,7 +67,7 @@ test('answers who needs topspin reps, with evidence, filters and a player page',
   await expect(page.locator('.sessions tbody tr')).toHaveCount(2)
   await expect(card).toContainText('0.50')
   await expect(card).toContainText('0.50 below all passers combined.')
-  await page.getByRole('link', { name: 'All players' }).click()
+  await page.getByRole('link', { name: 'Passing report' }).click()
   // Both pages have a Serve filter, so wait for the report before using it.
   await expect(page.getByRole('heading', { name: 'Passing report' })).toBeVisible()
 

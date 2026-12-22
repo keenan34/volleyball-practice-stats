@@ -7,11 +7,11 @@ import { statsCsv, statsFilename } from '../exports/statsCsv'
 import type { PracticeRepository } from '../storage/types'
 import {
   CONTEXTS, efficiency, formatEfficiency, formatPercent, goodRate, headline, inRate, statRows, teamRow, VIEWS,
-  type StatRow, type StatView, type Tally,
+  type ReportView, type StatRow, type StatView, type Tally,
 } from './stats'
 import { useReport } from './useReport'
 
-export const ReportTabs = ({ current }: { current: 'passing' | StatView }) => (
+export const ReportTabs = ({ current }: { current: ReportView }) => (
   <nav className="report-tabs" aria-label="Report">
     {VIEWS.map(({ view, label }) => (
       <a key={view} href={view === 'passing' ? '#/reports' : `#/reports?view=${view}`} aria-current={view === current ? 'page' : undefined}>{label}</a>

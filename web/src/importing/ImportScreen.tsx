@@ -110,7 +110,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
     <>
       <PageHead title="Import Excel">
         <a href="#/">Practices</a>
-        <a href="#/reports">Reports</a>
+        <a href="#/reports?view=players">Reports</a>
       </PageHead>
       <main className="page">
         {(note || error) && (
@@ -131,7 +131,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
           <h2>Choose the workbook</h2>
           <p>
             Reads passing, attacking, serving and short court totals. The file is read on this device and never
-            uploaded. Add your <a href="#/roster">roster</a> first so names can be matched.
+            uploaded. Add your <a href="#/team">roster</a> first so names can be matched.
           </p>
           <label className="file">Choose Excel file<input type="file" accept=".xlsx" onChange={choose} /></label>
         </section>

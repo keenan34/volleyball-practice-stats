@@ -171,6 +171,17 @@ button.link { min-height: 44px; padding: 0; background: none; text-decoration: u
 .add-person { display: grid; grid-template-columns: 1.4fr 1fr 8rem auto; gap: 0.7rem; align-items: end; }
 .recent li { display: grid; grid-template-columns: 1.4fr 1.2fr auto; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--chalk); overflow-wrap: anywhere; }
 
+.face { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 3px; background: var(--chalk); }
+.passers-table th small { display: block; width: max-content; }
+.passers-table td .tag { display: block; width: max-content; margin: 4px 0 0 auto; }
+.photo-pick { position: relative; cursor: pointer; }
+.photo-pick .face { display: grid; place-items: center; width: 52px; height: 52px; font-size: 0.8rem; color: var(--steel); }
+.photo-pick input { position: absolute; inset: 0; width: 100%; min-height: 0; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.photo-pick:focus-within .face { outline: 3px solid var(--red); outline-offset: 2px; }
+.player-form .photo-pick { flex: none; }
+.with-photo .page-head-in { position: relative; min-height: 168px; padding-left: calc(3rem + 168px); }
+.portrait { position: absolute; left: 1.5rem; bottom: 0; width: 168px; height: 168px; object-fit: cover; }
+
 /* Recording: home whites by default, away blacks for topspin */
 .live {
   --field: var(--white); --ink: var(--black); --soft: var(--steel); --head: var(--black);
@@ -318,6 +329,8 @@ tfoot .bar .g3 { background: var(--white); }
 .passers-table .bar-cell { width: 20%; text-align: left; }
 .passers-table tr > th + td { text-align: right; }
 .passers-table tr > th + td.none { text-align: left; }
+.passers-table.stats-table tr > th + td.none { text-align: right; }
+.passers-table th .face { margin-right: 0.8rem; }
 .tag { display: inline-block; font-size: 0.8rem; font-weight: 650; line-height: 1; padding: 0.3em 0.5em; border-radius: 2px; background: var(--chalk); }
 .bar + .tag { margin-top: 5px; }
 .tag.low { background: var(--red); color: var(--white); }
@@ -351,6 +364,8 @@ dialog::backdrop { background: rgb(0 0 0 / 65%); }
   .people li { flex-wrap: wrap; }
   .people li > span:first-child { flex-basis: 100%; }
   .page-head-in { grid-template-columns: 1fr; }
+  .with-photo .page-head-in { padding-left: 1.5rem; padding-right: calc(2rem + 110px); }
+  .portrait { left: auto; right: 1rem; width: 110px; height: 110px; }
   .page-head nav { grid-area: auto; justify-content: start; margin-top: 0.6rem; }
   .live-head { flex-wrap: wrap; }
   .live-head .serve-switch { order: 1; width: 100%; }

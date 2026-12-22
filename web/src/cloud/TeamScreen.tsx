@@ -3,6 +3,7 @@ import { message, useLoad } from '../app/hooks'
 import { Confirm, PageHead } from '../app/ui'
 import type { DexiePracticeRepository } from '../storage/dexieRepository'
 import { formatDate } from '../app/HomeScreen'
+import { RosterEditor } from '../roster/RosterEditor'
 import { useTeam } from './session'
 import { ROLE_LABEL, type Member, type PracticeData, type Role } from './types'
 
@@ -39,7 +40,7 @@ function People({ me }: { me: Member }) {
     if (saved) form.reset()
   }
   return (
-    <section>
+    <section aria-label="People">
       <h2>People</h2>
       {(note || error) && <p className={error || note?.bad ? 'alert' : 'note'} role={error || note?.bad ? 'alert' : 'status'}>{error ?? note?.text}</p>}
       <ul className="people">
@@ -113,12 +114,26 @@ export function TeamScreen({ repository }: { repository: DexiePracticeRepository
   const team = useTeam()
   const [error, setError] = useState<string | null>(null)
   const { member } = team
-  if (!member) return null
+  if (!member) {
+    return (
+      <>
+        <PageHead title="Admin"><a href="#/">Practices</a></PageHead>
+        <main className="page">
+          <RosterEditor repository={repository} />
+          <section>
+            <h2>Team</h2>
+            <p>You are not signed in, so this roster and its practices stay on this device.</p>
+            <button onClick={team.chooseSignIn}>Sign in to share with the team</button>
+          </section>
+        </main>
+      </>
+    )
+  }
   return (
     <>
       <PageHead title={member.role === 'admin' ? 'Admin' : 'Account'}><a href="#/">Practices</a></PageHead>
       <main className="page">
-        {member.role === 'admin' && <><People me={member} /><Recent repository={repository} version={team.version} /></>}
+        {member.role === 'admin' && <><RosterEditor repository={repository} /><People me={member} /><Recent repository={repository} version={team.version} /></>}
         <section>
           <h2>Your account</h2>
           <p>{member.email}, {ROLE_LABEL[member.role]}. {EXPLAIN[member.role]}</p>
