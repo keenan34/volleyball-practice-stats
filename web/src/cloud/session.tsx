@@ -1,3 +1,4 @@
+import { liveQuery } from 'dexie'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { message, tryWhileNotRecording } from '../app/hooks'
 import { DexiePracticeRepository } from '../storage/dexieRepository'
@@ -94,10 +95,11 @@ export function SessionProvider({
   }, [refuse])
 
   const syncNow = useCallback(async () => {
+    // Said at once, even if an earlier attempt is still winding down.
+    if (!navigator.onLine) return setSync((s) => (s.kind === 'sign-in' ? s : { kind: 'offline' }))
     if (!ready.current || running.current || document.visibilityState !== 'visible') return
     running.current = true
     try {
-      if (!navigator.onLine) throw new Offline()
       setSync((s) => (s.kind === 'done' ? s : { kind: 'working' }))
       await repository.initialize()
       const engine = new SyncEngine(repository, (await firebase()).cloudStore, tryWhileNotRecording)
@@ -117,7 +119,6 @@ export function SessionProvider({
       if (e instanceof AccessDenied && member) void enter(member.email)
     } finally {
       running.current = false
-      if (repository.db.isOpen()) setPending(await repository.db.outbox.count().catch(() => 0))
     }
   }, [repository, member, enter])
 
@@ -152,6 +153,8 @@ export function SessionProvider({
     if (!member) return
     const run = () => void syncRef.current()
     const timer = setInterval(run, 15_000)
+    // Counted live, so the home screen never says everything is uploaded when it is not.
+    const waiting = liveQuery(() => repository.db.outbox.count()).subscribe({ next: setPending, error: () => {} })
     // Moving between screens usually means something was just saved or is about to be read.
     const events = ['online', 'offline', 'hashchange', 'focus'] as const
     events.forEach((e) => addEventListener(e, run))
@@ -159,10 +162,11 @@ export function SessionProvider({
     run()
     return () => {
       clearInterval(timer)
+      waiting.unsubscribe()
       events.forEach((e) => removeEventListener(e, run))
       document.removeEventListener('visibilitychange', run)
     }
-  }, [member])
+  }, [member, repository])
 
   const session: TeamSession = {
     member, canManage: member === null || member.role === 'admin', sync, pending, version,

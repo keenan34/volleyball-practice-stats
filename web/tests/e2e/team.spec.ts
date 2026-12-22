@@ -83,7 +83,7 @@ test('a second device gets the roster, import and practice, including reps recor
   await one.getByRole('button', { name: 'Finish practice' }).click()
   await one.getByRole('button', { name: 'Finish', exact: true }).click()
   await one.getByRole('link', { name: 'Practices' }).click()
-  await expect(one.getByTestId('sync')).toContainText('Offline.')
+  await expect(one.getByTestId('sync')).toContainText(/Offline\. \d+ changes? (is|are) saved here/)
   await one.context().setOffline(false)
   await synced(one)
 

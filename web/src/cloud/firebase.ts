@@ -29,8 +29,11 @@ const SIGNING_IN = 'lfc-signing-in'
 /** Turns Firebase errors into ones the app explains, and never waits forever on a weak signal. */
 async function call<T>(run: () => Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
+  let drop: (() => void) | undefined
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Offline('No connection to the team server.')), 25_000)
+    drop = () => reject(new Offline('No connection to the team server.'))
+    timer = setTimeout(drop, 25_000)
+    addEventListener('offline', drop)
   })
   try {
     return await Promise.race([run(), late])
@@ -44,6 +47,7 @@ async function call<T>(run: () => Promise<T>): Promise<T> {
     throw e
   } finally {
     clearTimeout(timer)
+    if (drop) removeEventListener('offline', drop)
   }
 }
 
