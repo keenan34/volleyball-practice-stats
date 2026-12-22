@@ -6,8 +6,10 @@
 *.tsv
 *.dvw
 private/
-exports/
-backups/
+/exports/
+/web/exports/
+/backups/
+/web/backups/
 *.backup.json
 *-backup*.json
 .env*

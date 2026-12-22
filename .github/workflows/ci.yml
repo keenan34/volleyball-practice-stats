@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web
@@ -27,26 +27,72 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
       - run: npm run build
       - run: npm run check:private
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run test:e2e
+      # Browser tests and deployment both use exactly these files.
       - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: playwright-report
-          path: web/playwright-report
-          retention-days: 7
-      # Deploy exactly the files that were tested.
-      - uses: actions/upload-artifact@v7
-        if: github.event_name == 'push'
         with:
           name: site
           path: web/dist
           retention-days: 7
 
+  browser:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: chrome
+            engine: chromium
+          - project: webkit-ipad
+            engine: webkit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: web/dist
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run test:e2e -- --project=${{ matrix.project }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.project }}
+          path: web/playwright-report
+          retention-days: 7
+
   deploy:
-    needs: check
+    needs: [unit, build, browser]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.FIREBASE_PROJECT_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
