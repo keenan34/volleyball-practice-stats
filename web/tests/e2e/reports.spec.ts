@@ -66,6 +66,8 @@ test('answers who needs topspin reps, with evidence, filters and a player page',
   await expect(card).toContainText('0.50')
   await expect(card).toContainText('0.50 below all passers combined.')
   await page.getByRole('link', { name: 'All passers' }).click()
+  // Both pages have a Serve filter, so wait for the report before using it.
+  await expect(page.getByRole('heading', { name: 'Passing report' })).toBeVisible()
 
   await page.getByRole('combobox', { name: 'Serve' }).selectOption('float')
   await expect(page.getByTestId('scope')).toContainText('2 reps from 2 practices, lowest float average first')
