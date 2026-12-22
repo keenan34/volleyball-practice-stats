@@ -60,10 +60,10 @@ jobs:
       matrix:
         include:
           - project: chrome
-            engine: chromium
           - project: webkit-ipad
-            engine: webkit
     runs-on: ubuntu-latest
+    # Browsers are preinstalled. Keep this version equal to @playwright/test in package-lock.json.
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
     timeout-minutes: 10
     defaults:
       run:
@@ -82,8 +82,6 @@ jobs:
         with:
           name: site
           path: web/dist
-      - run: npx playwright install --with-deps ${{ matrix.engine }}
-        timeout-minutes: 3 # Normally under a minute; a stuck download should fail fast.
       - run: npm run test:e2e -- --project=${{ matrix.project }}
       - uses: actions/upload-artifact@v7
         if: failure()
