@@ -1,12 +1,12 @@
-import { formatDate, repCount } from '../app/HomeScreen'
+import { repCount } from '../app/HomeScreen'
 import { PageHead } from '../app/ui'
 import {
-  formatGrade, formatRate, GRADES, scoreReps, SERVE_LABEL, SERVE_TYPES, type PassingMetrics,
+  formatGrade, formatRate, GRADES, SERVE_LABEL, SERVE_TYPES, type PassingMetrics,
 } from '../scoring/scoring'
 import type { PracticeRepository } from '../storage/types'
-import { Filters } from './Filters'
+import { Filters, sessionName } from './Filters'
 import { GradeBar } from './GradeBar'
-import { allReps, standing, writeFilter } from './passing'
+import { scoreSessions, standing, writeFilter } from './passing'
 import { StandingTag } from './StandingTag'
 import { useReport } from './useReport'
 
@@ -25,19 +25,18 @@ export function PlayerScreen({
   if (error) return <><PageHead title="Passer">{back}</PageHead><main className="page"><p className="alert" role="alert">{error}</p></main></>
   if (!report) return <><PageHead title="Passer">{back}</PageHead><main className="page"><p>Adding up reps…</p></main></>
 
-  const { settings, players, bundles, chosen, rows } = report
+  const { settings, players, sessions, chosen, rows } = report
   const row = rows.find((r) => r.playerId === playerId)
   const player = players.find((p) => p.id === playerId)
   const label = row?.label ?? player?.displayName ?? 'Unknown passer'
   const serves = SERVE_TYPES.filter((s) => !filter.serveType || s === filter.serveType)
-  const reps = allReps(chosen)
-  const sessions = chosen.filter((b) => b.drills.some((d) => d.lineup.some((e) => e.playerId === playerId))).reverse()
+  const own = chosen.filter((s) => s.passers.has(playerId)).reverse()
 
   return (
     <>
       <PageHead title={label} sub={row?.jersey && `Number ${row.jersey}`}>{back}</PageHead>
       <main className="page wide">
-        <Filters path={`/reports/${playerId}`} filter={filter} bundles={bundles} />
+        <Filters path={`/reports/${playerId}`} filter={filter} sessions={sessions} />
         {!row ? (
           <p>{label} was not in a finished practice that matches these filters.</p>
         ) : (
@@ -45,7 +44,7 @@ export function PlayerScreen({
             <div className="profile">
               {serves.map((s) => {
                 const m = row[s]
-                const group = scoreReps(reps, { serveType: s })
+                const group = scoreSessions(chosen, { serveType: s })
                 return (
                   <section key={s} aria-label={SERVE_LABEL[s]}>
                     <h2>{SERVE_LABEL[s]}</h2>
@@ -81,11 +80,15 @@ export function PlayerScreen({
                     </tr>
                   </thead>
                   <tbody>
-                    {sessions.map(({ practice, receptions }) => (
-                      <tr key={practice.id}>
-                        <th scope="row"><a href={`#/practice/${practice.id}/review`}>{formatDate(practice.localDate)}</a></th>
+                    {own.map((session) => (
+                      <tr key={session.id}>
+                        <th scope="row">
+                          {session.source === 'app'
+                            ? <a href={`#/practice/${session.id}/review`}>{sessionName(session)}</a>
+                            : sessionName(session)}
+                        </th>
                         {serves.map((s) => {
-                          const m = scoreReps(receptions, { playerId, serveType: s })
+                          const m = scoreSessions([session], { playerId, serveType: s })
                           return m.meanGrade === null
                             ? <td key={s} className="none" colSpan={2}>No reps</td>
                             : [<td key={s} className="mean">{formatGrade(m.meanGrade)}</td>, <td key={`${s}n`} className="count">{m.reps}</td>]

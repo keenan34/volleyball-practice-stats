@@ -1,12 +1,12 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { repCsv } from '../../src/exports/repCsv'
-import { SUMMARY_COLUMNS, summaryCsv } from '../../src/exports/summaryCsv'
+import { reportCsv, SUMMARY_COLUMNS, summaryCsv } from '../../src/exports/summaryCsv'
 import { DrillRecorder } from '../../src/practice/recorder'
 import {
-  allReps, filterPractices, lowestFirst, lowestWithEvidence, passerRows, readFilter, standing, writeFilter,
+  buildSessions, filterSessions, lowestFirst, lowestWithEvidence, passerRows, readFilter, scoreSessions, standing, writeFilter,
 } from '../../src/reports/passing'
-import { metrics, scoreReps, type Grade, type ServeType } from '../../src/scoring/scoring'
+import { metrics, type Grade, type ServeType } from '../../src/scoring/scoring'
 import { parseBackup, serializeBackup } from '../../src/storage/backup'
 import { DexiePracticeRepository } from '../../src/storage/dexieRepository'
 import { DEFAULT_SETTINGS, ValidationError } from '../../src/storage/types'
@@ -14,6 +14,7 @@ import { DEFAULT_SETTINGS, ValidationError } from '../../src/storage/types'
 let repo: DexiePracticeRepository
 let ids: string[]
 const ALL = readFilter('')
+const sessions = async () => buildSessions(await repo.listBundles(), await repo.getHistory(), await repo.listPlayers())
 
 async function practice(localDate: string, reps: [number, ServeType, Grade][], finish = true) {
   const made = await repo.createPractice({ localDate, drillName: 'Drill, "A"', playerIds: ids, serveType: 'float' })
@@ -36,8 +37,8 @@ describe('report filters', () => {
     const a = await practice('2026-10-01', [[0, 'float', 3]])
     const b = await practice('2026-10-08', [[0, 'float', 1]])
     await practice('2026-10-05', [[0, 'float', 0]], false)
-    const all = await repo.listBundles()
-    const pick = (query: string) => filterPractices(all, readFilter(query)).map((x) => x.practice.id)
+    const all = await sessions()
+    const pick = (query: string) => filterSessions(all, readFilter(query)).map((x) => x.id)
     expect(pick('')).toEqual([a.id, b.id])
     expect(pick('from=2026-10-08')).toEqual([b.id])
     expect(pick('to=2026-10-01')).toEqual([a.id])
@@ -59,23 +60,24 @@ describe('passer rows', () => {
     await r.undo()
     await repo.finishPractice((await repo.listBundles())[1]!.practice.id)
     await repo.updatePlayer(ids[0]!, { displayName: 'New name' })
-    const rows = passerRows(await repo.listBundles(), await repo.listPlayers())
+    const rows = passerRows(await sessions())
     expect(rows[0]).toMatchObject({ label: 'New name', topspin: { reps: 4, meanGrade: 2.25 }, difference: null })
     expect(rows[1]).toMatchObject({ float: { reps: 1, meanGrade: 2 } })
     expect(rows[2]!.float.meanGrade).toBeNull()
   })
   it('puts the lowest average first, players without reps last, and needs evidence for a headline', async () => {
     await practice('2026-10-01', [[0, 'topspin', 2], [0, 'topspin', 2], [1, 'topspin', 1]])
-    const rows = passerRows(await repo.listBundles(), [])
+    const rows = passerRows(await sessions())
     expect(lowestFirst(rows, 'topspin').map((r) => r.playerId)).toEqual([ids[1], ids[0], ids[2]])
     expect(lowestWithEvidence(rows, 'topspin', { targets: {}, minReps: 2 })!.playerId).toBe(ids[0])
     expect(lowestWithEvidence(rows, 'topspin', DEFAULT_SETTINGS)).toBeNull()
   })
   it('matches the team total to the sum of its players', async () => {
     await practice('2026-10-01', [[0, 'topspin', 2], [1, 'topspin', 0], [2, 'float', 3]])
-    const all = await repo.listBundles()
-    const rows = passerRows(all, [])
-    expect(rows.reduce((n, r) => n + r.topspin.reps + r.float.reps, 0)).toBe(scoreReps(allReps(all)).reps)
+    const all = await sessions()
+    const team = scoreSessions(all, { serveType: 'float' }).reps + scoreSessions(all, { serveType: 'topspin' }).reps
+    expect(team).toBe(3)
+    expect(passerRows(all).reduce((n, r) => n + r.topspin.reps + r.float.reps, 0)).toBe(team)
   })
 })
 
@@ -141,6 +143,6 @@ describe('summary CSV', () => {
   })
   it('can hold one serve type only', async () => {
     await practice('2026-10-01', [[0, 'float', 3]])
-    expect(parse(summaryCsv(await repo.listBundles(), 'topspin')).slice(1).every((r) => r[6] === 'topspin')).toBe(true)
+    expect(parse(reportCsv(await sessions(), await repo.listBundles(), 'topspin')).slice(1).every((r) => r[6] === 'topspin')).toBe(true)
   })
 })

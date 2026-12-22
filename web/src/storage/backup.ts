@@ -3,8 +3,10 @@ import { settingsProblem } from './settings'
 import { ValidationError, type BackupData } from './types'
 
 const FORMAT = 'volleyball-practice-stats'
-const VERSION = 1
-const TABLES = ['teams', 'players', 'practices', 'drills', 'receptions', 'changes'] as const
+/** Version 2 added Excel history. Version 1 files still restore. */
+const VERSION = 2
+const TABLES = ['teams', 'players', 'practices', 'drills', 'receptions', 'changes', 'importBatches', 'historicalReps', 'historicalCounts'] as const
+const ADDED_IN_2: readonly string[] = ['importBatches', 'historicalReps', 'historicalCounts']
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -41,6 +43,13 @@ const VALID: Record<(typeof TABLES)[number], (r: Row) => boolean> = {
       (e) => isRow(e) && text(e.playerId) && text(e.label) && text(e.jersey) && typeof e.active === 'boolean',
     ),
   receptions: isReception,
+  importBatches: (r) => text(r.fileName) && time(r.importedAt),
+  historicalReps: (r) =>
+    text(r.batchId) && text(r.playerId) && isServeType(r.serveType) && isGrade(r.grade) && Number.isInteger(r.order) &&
+    (r.localDate === null || (text(r.localDate) && /^\d{4}-\d{2}-\d{2}$/.test(r.localDate))) && text(r.sourceCell),
+  historicalCounts: (r) =>
+    text(r.batchId) && text(r.playerId) && isServeType(r.serveType) && text(r.sourceCell) &&
+    [r.n0, r.n1, r.n2, r.n3].every((n) => Number.isInteger(n) && (n as number) >= 0),
   changes: (r) =>
     text(r.receptionId) && text(r.drillId) && time(r.changedAt) &&
     ['create', 'correct', 'void', 'restore'].includes(r.action as string) &&
@@ -60,13 +69,14 @@ export function parseBackup(json: string): { exportedAt: string; data: BackupDat
   if (!isRow(file) || file.format !== FORMAT) {
     throw new ValidationError('This file is not a practice stats backup.')
   }
-  if (file.version !== VERSION) {
+  if (file.version !== 1 && file.version !== VERSION) {
     throw new ValidationError('This backup was made by a newer version of the app. Update the app first.')
   }
   if (!isRow(file.data) || !time(file.exportedAt)) throw damaged('missing data')
 
   const ids = {} as Record<(typeof TABLES)[number], Set<string>>
   for (const table of TABLES) {
+    if (file.version === 1 && ADDED_IN_2.includes(table)) file.data[table] = []
     const rows = file.data[table]
     if (!Array.isArray(rows)) throw damaged(`no ${table}`)
     ids[table] = new Set()
@@ -91,6 +101,12 @@ export function parseBackup(json: string): { exportedAt: string; data: BackupDat
   }
   if (data.changes.some((c) => !ids.receptions.has(c.receptionId) || !ids.drills.has(c.drillId))) {
     throw damaged('history without a rep')
+  }
+  if (
+    data.importBatches.length > 1 ||
+    [...data.historicalReps, ...data.historicalCounts].some((r) => !ids.importBatches.has(r.batchId) || !ids.players.has(r.playerId))
+  ) {
+    throw damaged('Excel history does not match')
   }
   return { exportedAt: file.exportedAt as string, data }
 }

@@ -43,7 +43,7 @@ button.primary:active { background: var(--red-deep); }
 :focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
 
 label, .field { display: grid; gap: 0.35rem; font-weight: 600; font-size: 0.95rem; }
-input, select {
+input, select, textarea {
   width: 100%; min-width: 0; min-height: 52px; padding: 0 0.8rem; border: 2px solid var(--black); border-radius: 3px;
   background: var(--white); color: inherit; font: inherit; font-size: 1.05rem; font-weight: 500;
 }
@@ -143,6 +143,14 @@ input, select {
 .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .file:focus-within { outline: 3px solid var(--red); outline-offset: 3px; }
 .restore { display: grid; gap: 1rem; justify-items: start; padding: 1.2rem; background: var(--chalk); border-radius: 3px; }
+
+textarea { min-height: 9rem; padding-block: 0.7rem; resize: vertical; }
+.check { display: flex; align-items: center; gap: 0.7rem; min-height: 48px; font-size: 1rem; }
+.check input { width: 26px; min-height: 26px; margin: 0; accent-color: var(--red); }
+.stack { display: grid; gap: 1rem; justify-items: start; }
+.stack > label:not(.check):not(.file) { width: 100%; }
+.matches { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; }
+.issues { display: grid; gap: 0.3rem; padding-left: 1.2rem; list-style: disc; }
 
 /* Recording: home whites by default, away blacks for topspin */
 .live {

@@ -2,7 +2,7 @@
 
 A courtside app for recording serve-receive grades on an iPad. It works offline, and practice data stays on the device. A shared backend is planned; see [PLAN.md](PLAN.md).
 
-**Status:** M1 is complete. Record serve-receive drills, fix older reps, run several drills per practice, compare passers by serve type, export to CSV, and back up or restore the device. A pilot with the coach comes next.
+**Status:** M1 and the Excel passing import are complete. Record serve-receive drills, fix older reps, compare passers by serve type, import past passing stats, export to CSV, and back up or restore the device. A pilot with the coach comes next.
 
 ## Run it
 
@@ -35,6 +35,6 @@ This repository is public. Use made-up players only. Never commit spreadsheets, 
 4. Tap grades. Switch to **Topspin** and tap more. Tap **Undo** once.
 5. Turn on Airplane Mode, close the app and reopen it. Choose **Resume**. The counts and serve type should be the same.
 6. Choose **Fix a rep**, tap a rep in the log, change its grade and save.
-7. Choose **Review**, **Finish practice**, then **Export CSV**.
+7. Choose **Review**, **Finish practice**, then **Export reps**.
 8. From the home screen, open **Reports** and select a passer.
 9. From the home screen, open **Backup** and choose **Back up everything**.

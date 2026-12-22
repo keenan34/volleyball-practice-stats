@@ -7,6 +7,11 @@ import {
   type BackupData,
   type Change,
   type Drill,
+  type HistoricalCount,
+  type HistoricalRep,
+  type History,
+  type HistoryInput,
+  type ImportBatch,
   type NewDrill,
   type NewPractice,
   type Operation,
@@ -23,6 +28,7 @@ import {
 
 const TEAM: Team = { id: 'local-team', name: 'My team', timeZone: 'America/Chicago' }
 const DEMO_JERSEYS = ['08', '12', '21']
+const isDemo = (p: Player) => DEMO_JERSEYS.includes(p.jersey) && p.displayName === `Passer ${p.jersey}`
 
 class PracticeDatabase extends Dexie {
   teams!: EntityTable<Team, 'id'>
@@ -31,6 +37,9 @@ class PracticeDatabase extends Dexie {
   drills!: EntityTable<Drill, 'id'>
   receptions!: EntityTable<Reception, 'id'>
   changes!: EntityTable<Change, 'id'>
+  importBatches!: EntityTable<ImportBatch, 'id'>
+  historicalReps!: EntityTable<HistoricalRep, 'id'>
+  historicalCounts!: EntityTable<HistoricalCount, 'id'>
 
   constructor(name: string) {
     super(name)
@@ -43,6 +52,8 @@ class PracticeDatabase extends Dexie {
       receptions: 'id, drillId, &[drillId+sequence]',
       changes: 'id, receptionId, drillId',
     })
+    // Adds Excel history. Existing tables are unchanged.
+    this.version(2).stores({ importBatches: 'id', historicalReps: 'id', historicalCounts: 'id' })
   }
 }
 
@@ -194,6 +205,67 @@ export class DexiePracticeRepository implements PracticeRepository {
     await this.db.teams.update(TEAM.id, { settings })
   }
 
+  async addPlayers(input: { displayName: string; jersey: string }[], retireDemo: boolean): Promise<number> {
+    const { players } = this.db
+    return this.db.transaction('rw', players, async () => {
+      const existing = await players.toArray()
+      const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+      const now = Date.now()
+      const fresh = input.filter((i) => !existing.some((p) => same(p.displayName, i.displayName)))
+      if (fresh.some((i) => !i.displayName.trim())) throw new ValidationError('Every player needs a name.')
+      await players.bulkAdd(
+        fresh.map((i, n) => ({
+          id: crypto.randomUUID(),
+          teamId: TEAM.id,
+          displayName: i.displayName.trim(),
+          jersey: i.jersey.trim(),
+          active: true,
+          createdAt: new Date(now + n).toISOString(),
+        })),
+      )
+      if (retireDemo) {
+        for (const p of existing.filter(isDemo)) await players.update(p.id, { active: false })
+      }
+      return fresh.length
+    })
+  }
+
+  async getHistory(): Promise<History | null> {
+    const { importBatches, historicalReps, historicalCounts } = this.db
+    return this.db.transaction('r', importBatches, historicalReps, historicalCounts, async () => {
+      const [batch] = await importBatches.toArray()
+      if (!batch) return null
+      const reps = await historicalReps.toArray()
+      return { batch, reps: reps.sort((a, b) => a.order - b.order), counts: await historicalCounts.toArray() }
+    })
+  }
+
+  async saveHistory({ fileName, reps, counts }: HistoryInput): Promise<void> {
+    const { players, importBatches, historicalReps, historicalCounts } = this.db
+    await this.db.transaction('rw', players, importBatches, historicalReps, historicalCounts, async () => {
+      const known = new Set(await players.toCollection().primaryKeys())
+      if ([...reps, ...counts].some((r) => !known.has(r.playerId) || !isServeType(r.serveType))) {
+        throw new ValidationError('The import names a player who is not on the roster.')
+      }
+      if (reps.some((r) => !isGrade(r.grade))) throw new ValidationError('Grade must be 0, 1, 2 or 3.')
+      if (counts.some((c) => [c.n0, c.n1, c.n2, c.n3].some((n) => !Number.isInteger(n) || n < 0))) {
+        throw new ValidationError('The import has an invalid count.')
+      }
+      await Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear()])
+      const batchId = crypto.randomUUID()
+      await importBatches.add({ id: batchId, fileName, importedAt: new Date().toISOString() })
+      await historicalReps.bulkAdd(reps.map((r) => ({ ...r, id: crypto.randomUUID(), batchId })))
+      await historicalCounts.bulkAdd(counts.map((c) => ({ ...c, id: crypto.randomUUID(), batchId })))
+    })
+  }
+
+  async removeHistory(): Promise<void> {
+    const { importBatches, historicalReps, historicalCounts } = this.db
+    await this.db.transaction('rw', importBatches, historicalReps, historicalCounts, () =>
+      Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear()]),
+    )
+  }
+
   /** The rep and its history entry are written together or not at all. */
   async apply(op: Operation): Promise<'applied' | 'duplicate'> {
     const { practices, drills, receptions, changes } = this.db
@@ -320,6 +392,9 @@ export class DexiePracticeRepository implements PracticeRepository {
       drills: await drills.toArray(),
       receptions: await receptions.toArray(),
       changes: await changes.toArray(),
+      importBatches: await this.db.importBatches.toArray(),
+      historicalReps: await this.db.historicalReps.toArray(),
+      historicalCounts: await this.db.historicalCounts.toArray(),
     }))
   }
 
@@ -331,7 +406,7 @@ export class DexiePracticeRepository implements PracticeRepository {
       const roster = await players.toArray()
       const untouched =
         here.size === 0 &&
-        roster.every((p) => p.active && DEMO_JERSEYS.includes(p.jersey) && p.displayName === `Passer ${p.jersey}`)
+        roster.every((p) => p.active && isDemo(p))
       // A new device holds only the demo passers, so the backup replaces them.
       if (untouched) {
         await players.clear()
@@ -351,6 +426,12 @@ export class DexiePracticeRepository implements PracticeRepository {
       await drills.bulkAdd(newDrills)
       await receptions.bulkAdd(data.receptions.filter((x) => drillIds.has(x.drillId)))
       await changes.bulkAdd(data.changes.filter((x) => drillIds.has(x.drillId)))
+      // One Excel import at a time, and the one already here wins.
+      if ((await this.db.importBatches.count()) === 0) {
+        await this.db.importBatches.bulkAdd(data.importBatches)
+        await this.db.historicalReps.bulkAdd(data.historicalReps)
+        await this.db.historicalCounts.bulkAdd(data.historicalCounts)
+      }
       return { added: missing.length, kept: data.practices.length - missing.length }
     })
   }

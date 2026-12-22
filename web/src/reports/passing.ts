@@ -1,10 +1,21 @@
 import {
-  floatTopspinDifference, isServeType, scoreReps, type PassingMetrics, type ServeType,
+  countGrades, floatTopspinDifference, isServeType, metrics, SERVE_TYPES,
+  type GradeCounts, type PassingMetrics, type ServeType,
 } from '../scoring/scoring'
-import type { Player, PracticeBundle, Reception, ReportSettings, Target } from '../storage/types'
+import type { History, Player, PracticeBundle, ReportSettings, Target } from '../storage/types'
+
+/** A practice recorded here, one day from the Excel sheet, or its undated reps. */
+export interface Session {
+  id: string
+  source: 'app' | 'excel'
+  localDate: string | null
+  title: string
+  passers: Map<string, { label: string; jersey: string }>
+  counts: Map<string, GradeCounts>
+}
 
 export interface ReportFilter {
-  practiceId: string | null
+  sessionId: string | null
   from: string | null
   to: string | null
   serveType: ServeType | null
@@ -19,6 +30,61 @@ export interface PasserRow {
   difference: number | null
 }
 
+const countKey = (playerId: string, serve: ServeType) => `${playerId}/${serve}`
+const zero = (): GradeCounts => ({ n0: 0, n1: 0, n2: 0, n3: 0 })
+const add = (a: GradeCounts, b: GradeCounts): GradeCounts => ({
+  n0: a.n0 + b.n0, n1: a.n1 + b.n1, n2: a.n2 + b.n2, n3: a.n3 + b.n3,
+})
+
+/** Finished practices only, so a half-recorded practice never skews an average. Oldest first. */
+export function buildSessions(
+  bundles: readonly PracticeBundle[],
+  history: History | null,
+  players: readonly Player[],
+): Session[] {
+  const current = new Map(players.map((p) => [p.id, { label: p.displayName, jersey: p.jersey }]))
+  const sessions: Session[] = []
+  for (const { practice, drills, receptions } of bundles) {
+    if (practice.status !== 'finished') continue
+    const s: Session = {
+      id: practice.id, source: 'app', localDate: practice.localDate,
+      title: drills.map((d) => d.name).join(', '), passers: new Map(), counts: new Map(),
+    }
+    // The current roster name wins, so one player never appears under two names.
+    for (const d of drills) for (const e of d.lineup) s.passers.set(e.playerId, current.get(e.playerId) ?? e)
+    for (const playerId of s.passers.keys()) {
+      for (const serve of SERVE_TYPES) {
+        s.counts.set(
+          countKey(playerId, serve),
+          countGrades(receptions.filter((r) => r.playerId === playerId && r.serveType === serve)),
+        )
+      }
+    }
+    sessions.push(s)
+  }
+  if (history) {
+    const byDate = new Map<string | null, Session>()
+    const put = (localDate: string | null, playerId: string, serve: ServeType, counts: GradeCounts) => {
+      let s = byDate.get(localDate)
+      if (!s) {
+        s = {
+          id: `excel-${localDate ?? 'undated'}`, source: 'excel', localDate,
+          title: localDate ? 'Excel' : 'Excel, no date', passers: new Map(), counts: new Map(),
+        }
+        byDate.set(localDate, s)
+      }
+      s.passers.set(playerId, current.get(playerId) ?? { label: 'Unknown passer', jersey: '' })
+      const k = countKey(playerId, serve)
+      s.counts.set(k, add(s.counts.get(k) ?? zero(), counts))
+    }
+    for (const r of history.reps) put(r.localDate, r.playerId, r.serveType, { ...zero(), [`n${r.grade}`]: 1 })
+    for (const c of history.counts) put(null, c.playerId, c.serveType, { n0: c.n0, n1: c.n1, n2: c.n2, n3: c.n3 })
+    sessions.push(...byDate.values())
+  }
+  // Undated reps come first because they cannot be placed on the calendar.
+  return sessions.sort((a, b) => (a.localDate ?? '').localeCompare(b.localDate ?? ''))
+}
+
 const isDate = (v: string | null): v is string => v !== null && /^\d{4}-\d{2}-\d{2}$/.test(v)
 
 export function readFilter(query: string): ReportFilter {
@@ -26,7 +92,7 @@ export function readFilter(query: string): ReportFilter {
   const date = (key: string) => (isDate(q.get(key)) ? q.get(key) : null)
   const serve = q.get('serve')
   return {
-    practiceId: q.get('practice') || null,
+    sessionId: q.get('practice') || null,
     from: date('from'),
     to: date('to'),
     serveType: isServeType(serve) ? serve : null,
@@ -35,36 +101,41 @@ export function readFilter(query: string): ReportFilter {
 
 export function writeFilter(f: ReportFilter): string {
   const q = new URLSearchParams()
-  if (f.practiceId) q.set('practice', f.practiceId)
+  if (f.sessionId) q.set('practice', f.sessionId)
   if (f.from) q.set('from', f.from)
   if (f.to) q.set('to', f.to)
   if (f.serveType) q.set('serve', f.serveType)
   return q.size ? `?${q}` : ''
 }
 
-/** Finished practices only, so a half-recorded practice never skews an average. Dates are inclusive. */
-export const filterPractices = (bundles: readonly PracticeBundle[], f: ReportFilter): PracticeBundle[] =>
-  bundles.filter(
-    ({ practice: p }) =>
-      p.status === 'finished' &&
-      (!f.practiceId || p.id === f.practiceId) &&
-      (!f.from || p.localDate >= f.from) &&
-      (!f.to || p.localDate <= f.to),
+/** Dates are inclusive. Undated reps are left out as soon as a date is chosen. */
+export const filterSessions = (sessions: readonly Session[], f: ReportFilter): Session[] =>
+  sessions.filter(
+    (s) =>
+      (!f.sessionId || s.id === f.sessionId) &&
+      (!f.from || (s.localDate !== null && s.localDate >= f.from)) &&
+      (!f.to || (s.localDate !== null && s.localDate <= f.to)),
   )
 
-export const allReps = (bundles: readonly PracticeBundle[]): Reception[] => bundles.flatMap((b) => b.receptions)
-
-/** One row for everyone in a chosen lineup. Uses the current roster name when there is one. */
-export function passerRows(bundles: readonly PracticeBundle[], players: readonly Player[]): PasserRow[] {
-  const names = new Map<string, { label: string; jersey: string }>()
-  for (const { drills } of bundles) {
-    for (const drill of drills) for (const e of drill.lineup) names.set(e.playerId, e)
+export function scoreSessions(
+  sessions: readonly Session[],
+  want: { playerId?: string; serveType: ServeType },
+): PassingMetrics {
+  let total = zero()
+  for (const s of sessions) {
+    for (const playerId of want.playerId ? [want.playerId] : s.passers.keys()) {
+      total = add(total, s.counts.get(countKey(playerId, want.serveType)) ?? zero())
+    }
   }
-  for (const p of players) if (names.has(p.id)) names.set(p.id, { label: p.displayName, jersey: p.jersey })
-  const reps = allReps(bundles)
+  return metrics(total)
+}
+
+/** One row for everyone in the chosen sessions. */
+export function passerRows(sessions: readonly Session[]): PasserRow[] {
+  const names = new Map(sessions.flatMap((s) => [...s.passers]))
   return [...names].map(([playerId, { label, jersey }]) => {
-    const float = scoreReps(reps, { playerId, serveType: 'float' })
-    const topspin = scoreReps(reps, { playerId, serveType: 'topspin' })
+    const float = scoreSessions(sessions, { playerId, serveType: 'float' })
+    const topspin = scoreSessions(sessions, { playerId, serveType: 'topspin' })
     return { playerId, label, jersey, float, topspin, difference: floatTopspinDifference(float, topspin) }
   })
 }

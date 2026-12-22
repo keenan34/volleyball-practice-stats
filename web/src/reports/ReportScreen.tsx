@@ -3,14 +3,14 @@ import { repCount } from '../app/HomeScreen'
 import { message } from '../app/hooks'
 import { Jersey, PageHead } from '../app/ui'
 import { saveFile } from '../exports/saveFile'
-import { summaryCsv, summaryFilename } from '../exports/summaryCsv'
+import { reportCsv, summaryFilename } from '../exports/summaryCsv'
 import {
-  floatTopspinDifference, formatGrade, scoreReps, SERVE_LABEL, type PassingMetrics, type ServeType,
+  floatTopspinDifference, formatGrade, SERVE_LABEL, type PassingMetrics, type ServeType,
 } from '../scoring/scoring'
 import type { PracticeRepository, ReportSettings } from '../storage/types'
 import { Filters } from './Filters'
 import { GradeBar } from './GradeBar'
-import { allReps, lowestFirst, lowestWithEvidence, standing, writeFilter } from './passing'
+import { lowestFirst, lowestWithEvidence, scoreSessions, standing, writeFilter } from './passing'
 import { StandingTag } from './StandingTag'
 import { TargetsForm } from './TargetsForm'
 import { useReport } from './useReport'
@@ -38,13 +38,13 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
   const head = (
     <PageHead title="Passing report">
       <a href="#/">Practices</a>
+      <a href="#/import">Import Excel</a>
       {report && report.rows.length > 0 && (
         <button
           onClick={async () => {
             try {
-              const one = report.chosen.length === 1 ? report.chosen[0]!.practice : null
-              const name = summaryFilename(one)
-              const result = await saveFile(name, summaryCsv(report.chosen, filter.serveType))
+              const name = summaryFilename(null)
+              const result = await saveFile(name, reportCsv(report.chosen, report.bundles, filter.serveType))
               setNote(result === 'cancelled' ? { text: 'Export cancelled.', bad: true } : { text: `Exported ${name}` })
             } catch (e) {
               setNote({ text: `Export failed: ${message(e)}`, bad: true })
@@ -59,14 +59,16 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
   if (error) return <>{head}<main className="page"><p className="alert" role="alert">{error}</p></main></>
   if (!report) return <>{head}<main className="page"><p>Adding up reps…</p></main></>
 
-  const { settings, bundles, chosen, rows } = report
+  const { settings, sessions, drafts, chosen, rows } = report
   // Topspin leads, because it answers the coach's first question.
   const serves: ServeType[] = filter.serveType ? [filter.serveType] : ['topspin', 'float']
   const lead = serves[0]!
-  const reps = allReps(chosen)
   const lowest = lowestWithEvidence(rows, lead, settings)
-  const drafts = bundles.filter((b) => b.practice.status === 'draft').length
-  const team = { float: scoreReps(reps, { serveType: 'float' }), topspin: scoreReps(reps, { serveType: 'topspin' }) }
+  const team = { float: scoreSessions(chosen, { serveType: 'float' }), topspin: scoreSessions(chosen, { serveType: 'topspin' }) }
+  const dated = chosen.filter((s) => s.localDate !== null).length
+  const undated = chosen.length > dated
+  // Choosing a date drops undated Excel reps, so say so rather than let the total shrink silently.
+  const hidden = (filter.from || filter.to) && !filter.sessionId && sessions.some((s) => s.localDate === null)
   const shown = serves.reduce((n, s) => n + team[s].reps, 0)
 
   return (
@@ -74,14 +76,14 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
       {head}
       <main className="page wide">
         {note && <p className={note.bad ? 'alert' : 'note'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
-        <Filters path="/reports" filter={filter} bundles={bundles} />
+        <Filters path="/reports" filter={filter} sessions={sessions} />
         {drafts > 0 && (
           <p className="quiet">
             {drafts === 1 ? '1 unfinished practice is' : `${drafts} unfinished practices are`} not included. Finish it to add its reps.
           </p>
         )}
         {rows.length === 0 ? (
-          <p>{chosen.length === 0 && bundles.length > drafts ? 'No finished practice matches these filters.' : 'Finish a practice and its reps appear here.'}</p>
+          <p>{sessions.length > 0 ? 'No finished practice matches these filters.' : 'Finish a practice and its reps appear here.'}</p>
         ) : (
           <section>
             <p className="answer" data-testid="answer">
@@ -90,8 +92,9 @@ export function ReportScreen({ repository, query }: { repository: PracticeReposi
                 : <>No passer has {settings.minReps} {SERVE_LABEL[lead].toLowerCase()} reps yet, so treat these averages as early signs.</>}
             </p>
             <p className="quiet" data-testid="scope">
-              {repCount(shown)} from {chosen.length} {chosen.length === 1 ? 'practice' : 'practices'}, lowest {SERVE_LABEL[lead].toLowerCase()} average first. Select a passer for details.
+              {repCount(shown)} from {[dated > 0 && `${dated} ${dated === 1 ? 'practice' : 'practices'}`, undated && 'undated Excel totals'].filter(Boolean).join(' and ')}, lowest {SERVE_LABEL[lead].toLowerCase()} average first. Select a passer for details.
             </p>
+            {hidden && <p className="quiet">Excel reps without a date are left out while a date is chosen.</p>}
             <div className="table-scroll">
               <table className="passers-table">
                 <thead>

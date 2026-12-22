@@ -27,7 +27,7 @@ test('answers who needs topspin reps, with evidence, filters and a player page',
   await page.getByRole('link', { name: 'Reports' }).click()
 
   const rows = page.locator('.passers-table tbody tr')
-  await expect(page.getByTestId('scope')).toContainText('7 reps from 2 practices')
+  await expect(page.getByTestId('scope')).toContainText('7 reps from 2 practices,')
   await expect(rows.locator('th')).toContainText(['Passer 21', 'Passer 12', 'Passer 08'])
   await expect(page.getByTestId('answer')).toContainText('No passer has 20 topspin reps yet')
   await expect(rows.first()).toContainText('Limited evidence')

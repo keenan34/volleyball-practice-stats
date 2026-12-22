@@ -1,0 +1,125 @@
+import 'fake-indexeddb/auto'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { buildHistory, duplicates, matchJersey, matchName, misfits, readPassing, sum } from '../../src/importing/passing'
+import { readWorkbook } from '../../src/importing/xlsx'
+import { buildSessions, filterSessions, readFilter, scoreSessions } from '../../src/reports/passing'
+import { parseRoster } from '../../src/roster/parseRoster'
+import { parseBackup, serializeBackup } from '../../src/storage/backup'
+import { DexiePracticeRepository } from '../../src/storage/dexieRepository'
+import type { Player } from '../../src/storage/types'
+import { CURRENT, OLD, workbook } from '../fixtures/workbook'
+
+const player = (id: string, jersey: string, displayName: string, active = true): Player =>
+  ({ id, jersey, displayName, active, teamId: 't', createdAt: '' })
+const PLAYERS = [player('a', '4', 'Avery Stone'), player('j', '7', 'Jordan Pike')]
+const MATCH = { names: { Avery: 'a', Jo: 'j' }, jerseys: { '4': 'a', '7': 'j' } }
+const read = (...args: Parameters<typeof workbook>) => readPassing(readWorkbook(workbook(...args)))
+const size = (h: ReturnType<typeof buildHistory>) => [h.reps.length, h.counts.reduce((n, c) => n + sum(c), 0)]
+
+describe('reading the workbook', () => {
+  it('reads totals by their grade headings', () => {
+    const { totals } = read()
+    expect(totals).toHaveLength(4)
+    expect(totals[0]).toEqual({ name: 'Avery', serveType: 'float', counts: { n0: 0, n1: 1, n2: 2, n3: 3 }, sourceCell: 'B3' })
+  })
+  it('reads each old grade, and never invents a date', () => {
+    const { grades } = read()
+    expect(grades.map((g) => [g.sourceCell, g.jersey, g.serveType, g.grade, g.localDate])).toEqual([
+      ['A3', '4', 'float', 3, '2026-10-06'], ['B3', '4', 'topspin', 0, '2026-10-06'], ['C3', '7', 'float', 2, '2026-10-06'],
+      ['A4', '4', 'float', 2, '2026-10-06'], ['B4', '4', 'topspin', 2, '2026-10-06'],
+      ['A7', '4', 'float', 1, null], ['D7', '7', 'topspin', 3, null],
+    ])
+  })
+  it('reports what does not add up', () => {
+    expect(read({ ...CURRENT, H4: 9 }, { ...OLD, C3: 7 }).issues).toEqual([
+      'Stat Pass: Jo (Floats) shows 9 reps, but its grades add up to 3.',
+      'Stat Pass Old: skipped 7 in C3, which is not a grade from 0 to 3.',
+      'Stat Pass Old: 4F is typed as 2 reps in A5, but has 3 grades. Using the grades.',
+      'Stat Pass Old: 4T is typed as 3 reps in B5, but has 2 grades. Using the grades.',
+    ])
+  })
+  it('refuses other files and broken counts', () => {
+    expect(() => readWorkbook(new TextEncoder().encode('hello'))).toThrow('not an Excel workbook')
+    expect(() => readPassing(new Map([['Other', []]]))).toThrow('no Stat Pass tab')
+    expect(() => read({ ...CURRENT, C3: 1.5 })).toThrow('not whole numbers')
+  })
+})
+
+describe('matching and combining', () => {
+  it('matches only when one player fits', () => {
+    expect(matchName('Avery', PLAYERS)).toBe('a')
+    expect(matchName('Jordy', PLAYERS)).toBe('j')
+    expect(matchName('Jordan', [...PLAYERS, player('k', '9', 'Jordan Hale')])).toBeNull()
+    expect(matchJersey('4', [player('x', '04', 'X')])).toBe('x')
+    expect(matchJersey('4', [player('x', '4', 'X', false)])).toBeNull()
+    expect(duplicates({ names: { A: 'a', B: 'a' }, jerseys: {} })).toBe(true)
+  })
+  it('counts the old tab once when it fits, or adds both when asked', () => {
+    const book = read()
+    expect(misfits(book, MATCH)).toEqual([])
+    expect(size(buildHistory(book, MATCH, 'x', true))).toEqual([7, 7])
+    expect(size(buildHistory(book, MATCH, 'x', false))).toEqual([7, 14])
+  })
+  it('will not subtract an old tab that does not fit', () => {
+    const book = read({ ...CURRENT, C3: 0 })
+    expect(misfits(book, MATCH)).toEqual(['4 Float'])
+    expect(() => buildHistory(book, MATCH, 'x', true)).toThrow('does not fit')
+  })
+  it('leaves out unmatched players', () => {
+    expect(size(buildHistory(read(), { names: { Avery: 'a', Jo: null }, jerseys: { '4': 'a', '7': null } }, 'x', true))).toEqual([5, 5])
+  })
+})
+
+it('reads a roster page or a plain list', () => {
+  expect(parseRoster('Players\n  Avery Stone - View Profile\n OH 6\'1" Club\n 4\n\n Avery Stone\n Full Bio\n Jo Pike - View Profile\n S\n 7\n')).toEqual([
+    { displayName: 'Avery Stone', jersey: '4' }, { displayName: 'Jo Pike', jersey: '7' },
+  ])
+  expect(parseRoster('4 Avery Stone\n#7 - Jo Pike\nnotes')).toEqual([
+    { displayName: 'Avery Stone', jersey: '4' }, { displayName: 'Jo Pike', jersey: '7' },
+  ])
+})
+
+describe('stored history', () => {
+  let repo: DexiePracticeRepository
+  beforeEach(async () => {
+    repo = new DexiePracticeRepository(`import-${crypto.randomUUID()}`)
+    await repo.initialize()
+  })
+  const load = async () => {
+    await repo.addPlayers([{ displayName: 'Avery Stone', jersey: '4' }, { displayName: 'Jordan Pike', jersey: '7' }], true)
+    const players = await repo.listPlayers()
+    const id = (jersey: string) => matchJersey(jersey, players)
+    const book = read()
+    await repo.saveHistory(buildHistory(book, { names: { Avery: id('4'), Jo: id('7') }, jerseys: { '4': id('4'), '7': id('7') } }, 'x.xlsx', true))
+  }
+  const sessions = async () => buildSessions(await repo.listBundles(), await repo.getHistory(), await repo.listPlayers())
+
+  it('adds a roster once and retires the demo passers', async () => {
+    await load()
+    expect(await repo.addPlayers([{ displayName: 'avery stone', jersey: '4' }], true)).toBe(0)
+    expect((await repo.listPlayers()).filter((p) => p.active).map((p) => p.displayName).sort()).toEqual(['Avery Stone', 'Jordan Pike'])
+  })
+  it('importing twice does not double the reps, and reports match the sheet', async () => {
+    await load()
+    await load()
+    const all = await sessions()
+    expect(scoreSessions(all, { serveType: 'float' }).reps).toBe(9)
+    expect(scoreSessions(all, { serveType: 'topspin' }).reps).toBe(5)
+    const dated = filterSessions(all, readFilter('from=2026-10-01'))
+    expect(dated.map((s) => s.id)).toEqual(['excel-2026-10-06'])
+    await repo.removeHistory()
+    expect(await sessions()).toEqual([])
+  })
+  it('survives a backup, and version 1 backups still open', async () => {
+    await load()
+    const text = serializeBackup(await repo.exportData())
+    const other = new DexiePracticeRepository(`import-${crypto.randomUUID()}`)
+    await other.initialize()
+    await other.restoreData(parseBackup(text).data)
+    expect(await other.getHistory()).toEqual(await repo.getHistory())
+    const v1 = JSON.parse(text)
+    v1.version = 1
+    for (const t of ['importBatches', 'historicalReps', 'historicalCounts']) delete v1.data[t]
+    expect(parseBackup(JSON.stringify(v1)).data.historicalReps).toEqual([])
+  })
+})

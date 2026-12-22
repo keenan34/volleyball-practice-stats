@@ -3,6 +3,7 @@ import { message, useLoad } from '../app/hooks'
 import { PageHead } from '../app/ui'
 import type { Player, PracticeRepository } from '../storage/types'
 import { AddPlayerForm } from './AddPlayerForm'
+import { PasteRoster } from './PasteRoster'
 
 function PlayerRow({
   player, repository, onChange,
@@ -44,6 +45,10 @@ export function RosterScreen({ repository }: { repository: PracticeRepository })
         <section>
           <h2>Add a player</h2>
           <AddPlayerForm repository={repository} onAdded={reload} />
+        </section>
+        <section>
+          <h2>Add a whole roster</h2>
+          <PasteRoster repository={repository} onAdded={reload} />
         </section>
         <section>
           <h2>Players</h2>

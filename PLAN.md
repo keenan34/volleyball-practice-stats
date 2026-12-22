@@ -227,7 +227,7 @@ Let coach feedback set the order. Move M3 ahead of M2b if staff sharing matters 
 - [ ] Short court. Record participants, sides and one result per game. Derive wins, losses and partner history from those games.
 - [ ] Import Excel through a preview with column mapping, player matching, duplicate detection and a rejected-row report. Match by stable identity across tables because player order changes.
 - [ ] Reconcile `Attacking Stats` by context against the private totals. Recompute from K, E and Att. Flag formula errors and blanks for review.
-- [ ] Import `Stat Pass Old` as individual grades. It is keyed by jersey number, mostly under dates, with one undated block. Get a jersey-to-player mapping, count from the grades rather than the typed totals, report differences and resolve overlap with `Stat Pass` first. Keep undated grades outside date-based trends.
+- [x] Import `Stat Pass` and `Stat Pass Old`. Done in the app under **Import Excel**: the file is read on the device, and importing again replaces the earlier import. When every old count fits inside the matching total, the old reps are counted once; the coach can choose to add the tabs together instead. Coach to confirm the overlap. Original requirement: import `Stat Pass Old` as individual grades. It is keyed by jersey number, mostly under dates, with one undated block. Get a jersey-to-player mapping, count from the grades rather than the typed totals, report differences and resolve overlap with `Stat Pass` first. Keep undated grades outside date-based trends.
 - [ ] Short-court history mixes pairs and trios. Do not derive partner history from win and loss totals.
 
 **Done when** replaying an import adds no duplicates, confirmed totals reconcile and the coach can export each supported drill. Do not create fake timestamps or individual reps from totals.
@@ -268,10 +268,10 @@ Keep this section current across Claude Code and Codex sessions.
 | Item | Current state |
 |---|---|
 | Design | Nine-screen Figma flow with a single-rep demonstration |
-| Next task | Try M1b and M1c on the iPad, then the pilot |
+| Next task | Load the roster and workbook on the iPad, then the pilot |
 | Pilot assumptions | One recorder, landscape tablet, 0–3 passing scale |
 | Open questions | Grade definitions, color bands and sample-size limit, roster workflow, export access, video timing and retention |
-| Implementation evidence | 2026-12-22: M1a, M1b and M1c live at lfc-volleyball-stats.web.app. 63 unit tests and 15 Chrome browser tests pass; WebKit runs all but the offline and update tests. The owner reported that M1a works on their iPad. Not yet done: M1b, M1c and the new design on a physical iPad |
+| Implementation evidence | 2026-12-22: M1 and the passing import are built. 75 unit tests and 16 Chrome browser tests pass; WebKit runs all but the offline and update tests. The real workbook was imported locally in Chrome and its team averages matched the sheet. The owner reported that the coach approved using real data on the device, and that M1a works on their iPad. Not yet done: M1b, M1c and the import on a physical iPad |
 | Coach feedback | Add the date, observation, change and outcome after each trial |
 
 Keep the reusable parts small. Athlete IDs, practice sessions, event timestamps, corrections and video links may later support basketball or football. Keep volleyball scoring in its own module until another team has a concrete use case.

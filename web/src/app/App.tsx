@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { ImportScreen } from '../importing/ImportScreen'
 import { LiveScreen } from '../practice/LiveScreen'
 import { NewDrillScreen } from '../practice/NewDrillScreen'
 import { ReviewScreen } from '../practice/ReviewScreen'
@@ -37,6 +38,7 @@ export function App({ repository }: { repository: PracticeRepository }) {
       )}
       {route.screen === 'home' && <HomeScreen repository={repository} offline={shell.offline} />}
       {route.screen === 'roster' && <RosterScreen repository={repository} />}
+      {route.screen === 'import' && <ImportScreen repository={repository} />}
       {route.screen === 'backup' && <BackupScreen repository={repository} />}
       {route.screen === 'reports' &&
         (route.playerId ? (

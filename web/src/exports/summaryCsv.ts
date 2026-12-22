@@ -1,4 +1,5 @@
-import { scoreReps, SERVE_TYPES, type ServeType } from '../scoring/scoring'
+import { scoreSessions, type Session } from '../reports/passing'
+import { scoreReps, SERVE_TYPES, type PassingMetrics, type ServeType } from '../scoring/scoring'
 import type { Practice, PracticeBundle } from '../storage/types'
 import { csvField, csvFile, fileStamp, plainText } from './repCsv'
 
@@ -7,9 +8,12 @@ export const SUMMARY_COLUMNS = [
   'n0', 'n1', 'n2', 'n3', 'reps', 'mean_grade', 'zero_rate', 'grade_2_plus_rate',
 ] as const
 
-/** One row per drill, player and serve type. Rates are fractions, and blank without reps. */
-export function summaryCsv(bundles: readonly PracticeBundle[], only: ServeType | null = null): string {
-  const rows: string[] = [SUMMARY_COLUMNS.join(',')]
+const cells = (m: PassingMetrics) => [
+  m.n0, m.n1, m.n2, m.n3, m.reps, m.meanGrade ?? '', m.zeroRate ?? '', m.grade2PlusRate ?? '',
+]
+
+function practiceRows(bundles: readonly PracticeBundle[], only: ServeType | null): string[] {
+  const rows: string[] = []
   for (const { practice, drills, receptions } of bundles) {
     for (const drill of drills) {
       const reps = receptions.filter((r) => r.drillId === drill.id)
@@ -20,14 +24,38 @@ export function summaryCsv(bundles: readonly PracticeBundle[], only: ServeType |
           rows.push(
             [
               practice.id, practice.localDate, drill.id, plainText(drill.name), playerId, plainText(label), serveType,
-              m.n0, m.n1, m.n2, m.n3, m.reps, m.meanGrade ?? '', m.zeroRate ?? '', m.grade2PlusRate ?? '',
+              ...cells(m),
             ].map(csvField).join(','),
           )
         }
       }
     }
   }
-  return csvFile(rows)
+  return rows
+}
+
+/** One row per drill, player and serve type. Rates are fractions, and blank without reps. */
+export const summaryCsv = (bundles: readonly PracticeBundle[]): string =>
+  csvFile([SUMMARY_COLUMNS.join(','), ...practiceRows(bundles, null)])
+
+/** The same rows for a report. Excel history has no drill, and may have no date. */
+export function reportCsv(
+  sessions: readonly Session[],
+  bundles: readonly PracticeBundle[],
+  only: ServeType | null,
+): string {
+  const ids = new Set(sessions.map((s) => s.id))
+  const rows = practiceRows(bundles.filter((b) => ids.has(b.practice.id)), only)
+  for (const s of sessions.filter((x) => x.source === 'excel')) {
+    for (const [playerId, { label }] of s.passers) {
+      for (const serveType of SERVE_TYPES) {
+        const m = scoreSessions([s], { playerId, serveType })
+        if (m.reps === 0 || (only && serveType !== only)) continue
+        rows.push([s.id, s.localDate ?? '', '', s.title, playerId, plainText(label), serveType, ...cells(m)].map(csvField).join(','))
+      }
+    }
+  }
+  return csvFile([SUMMARY_COLUMNS.join(','), ...rows])
 }
 
 export const summaryFilename = (practice: Practice | null, now = new Date()): string =>

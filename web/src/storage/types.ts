@@ -1,4 +1,4 @@
-import type { Grade, ServeType } from '../scoring/scoring'
+import type { Grade, GradeCounts, ServeType } from '../scoring/scoring'
 
 /** An average above `strong` is strong, below `low` needs work, and anything else is in between. */
 export interface Target {
@@ -129,6 +129,46 @@ export interface NewPractice extends NewDrill {
   localDate: string
 }
 
+/** One Excel import. Importing again replaces it, so nothing is ever counted twice. */
+export interface ImportBatch {
+  id: string
+  fileName: string
+  importedAt: string
+}
+
+/** A single grade from the old sheet. It has no time, and maybe no date, so none is invented. */
+export interface HistoricalRep {
+  id: string
+  batchId: string
+  playerId: string
+  serveType: ServeType
+  grade: Grade
+  localDate: string | null
+  order: number
+  sourceCell: string
+}
+
+/** Totals from the sheet that cannot be split into single reps. */
+export interface HistoricalCount extends GradeCounts {
+  id: string
+  batchId: string
+  playerId: string
+  serveType: ServeType
+  sourceCell: string
+}
+
+export interface HistoryInput {
+  fileName: string
+  reps: Omit<HistoricalRep, 'id' | 'batchId'>[]
+  counts: Omit<HistoricalCount, 'id' | 'batchId'>[]
+}
+
+export interface History {
+  batch: ImportBatch
+  reps: HistoricalRep[]
+  counts: HistoricalCount[]
+}
+
 export interface BackupData {
   teams: Team[]
   players: Player[]
@@ -136,6 +176,9 @@ export interface BackupData {
   drills: Drill[]
   receptions: Reception[]
   changes: Change[]
+  importBatches: ImportBatch[]
+  historicalReps: HistoricalRep[]
+  historicalCounts: HistoricalCount[]
 }
 
 export interface RestoreResult {
@@ -159,6 +202,12 @@ export interface PracticeRepository {
   /** Every practice with its reps, oldest first. */
   listBundles(): Promise<PracticeBundle[]>
   saveSettings(settings: ReportSettings): Promise<void>
+  getHistory(): Promise<History | null>
+  /** Replaces any earlier Excel import. Practices recorded in the app are not touched. */
+  saveHistory(input: HistoryInput): Promise<void>
+  removeHistory(): Promise<void>
+  /** Adds players not already listed. Can also retire the demo passers. */
+  addPlayers(input: { displayName: string; jersey: string }[], retireDemo: boolean): Promise<number>
   apply(operation: Operation): Promise<'applied' | 'duplicate'>
   history(receptionId: string): Promise<Change[]>
   addDrill(practiceId: string, input: NewDrill): Promise<Drill>
