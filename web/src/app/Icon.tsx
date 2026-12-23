@@ -18,7 +18,10 @@ export const Icon = ({ name, size = 18 }: { name: IconName; size?: number }) => 
 
 export const Ball = () => (
   <svg className="icon" width={30} height={30} viewBox="0 0 32 32" aria-hidden="true">
+    <clipPath id="ball"><circle cx="16" cy="16" r="15" /></clipPath>
     <circle cx="16" cy="16" r="15" fill="currentColor" />
-    <g fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round"><path d="M16 16C15 9 18 4 22.5 2.6M16 16c6.5-2.6 12-.8 14.6 3M16 16c-5.5 4.3-6.5 10-4.3 14.3M10.5 2.2C8 8 9.3 13.5 16 16M29.5 9.5c-5.5-2-10.5-.5-13.5 6.5M22.5 29.5C24 23.5 22 18.5 16 16M1.3 13.5C5.5 17.5 10.5 18.5 16 16" /></g>
+    <g clipPath="url(#ball)" fill="none" stroke="#fff" strokeWidth="1.5">
+      {[0, 120, 240].map((a) => <path key={a} transform={`rotate(${a} 16 16)`} d="M16 16A11.5 11.5 0 0 0 31.78 18.69M9.71 18.75A17 17 0 0 0 22.89 30.34" />)}
+    </g>
   </svg>
 )

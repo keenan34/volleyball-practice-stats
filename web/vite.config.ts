@@ -14,7 +14,7 @@ export default defineConfig({
         id: '/',
         name: 'LFC Volleyball',
         short_name: 'LFC Volleyball',
-        description: 'Volleyball practice stats, recorded courtside and saved on your device.',
+        description: 'Lake Forest College men’s volleyball practice stats, for team staff.',
         start_url: '/',
         display: 'standalone',
         background_color: '#0b0b0c',
@@ -26,7 +26,8 @@ export default defineConfig({
       },
       workbox: {
         // Only the Latin fonts are stored offline. The others load if a name needs them.
-        globPatterns: ['**/*.{js,css,html,png}', '**/*-latin-wght*.woff2', '**/*-latin-ext-wght*.woff2'],
+        globPatterns: ['**/*.{js,css,html,png,svg}', '**/*-latin-wght*.woff2', '**/*-latin-ext-wght*.woff2'],
+        globIgnores: ['link-preview.png'], // Only other apps read it.
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
         cleanupOutdatedCaches: true,

@@ -5,6 +5,7 @@ import { jerseyText } from '../app/ui'
 import { ordinal, SKILLS, type Skill } from './board'
 import { SHORT } from './columns'
 import { MIN_POOL, type PlayerView, type ReportModel } from './reportModel'
+import { about } from '../roster/details'
 
 const CENTER = [170, 134] as const
 const REACH = 94
@@ -70,7 +71,7 @@ export function Profile({ player: p, model, focus, onDetail, onCompare, query }:
         <div className="identity-art" aria-hidden="true" />
         {p.photo ? <img src={p.photo} alt="" /> : <span className="identity-number" aria-hidden="true">{jerseyText(p.jersey, p.name)}</span>}
         <div>
-          {(p.jersey || !p.active) && <p>{[p.jersey && `#${p.jersey}`, !p.active && 'Inactive'].filter(Boolean).join(', ')}</p>}
+          {about(p) && <p>{about(p)}</p>}
           <h2 className={p.name.split(/[ -]/).some((w) => w.length > 13) ? 'long-name' : ''}>{p.name}</h2>
           <p className="identity-meta">{count(p.reps, 'passing rep')}{p.practices > 0 && ` · ${count(p.practices, 'practice')}`}</p>
         </div>

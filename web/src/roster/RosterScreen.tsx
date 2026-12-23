@@ -4,6 +4,7 @@ import { Icon } from '../app/Icon'
 import { Face, Page, Sheet } from '../app/ui'
 import { TEAM_DATA_EVENT, useTeam } from '../cloud/session'
 import type { Player, PlayerPatch, PracticeRepository } from '../storage/types'
+import { about, DETAIL_LENGTH } from './details'
 import { AddPlayerForm } from './AddPlayerForm'
 import { PasteRoster } from './PasteRoster'
 import { readPhoto } from './photo'
@@ -11,6 +12,7 @@ import { readPhoto } from './photo'
 function EditPlayer({ player, repository, onSaved, onClose }: { player: Player; repository: PracticeRepository; onSaved: () => void; onClose: () => void }) {
   const [name, setName] = useState(player.displayName)
   const [jersey, setJersey] = useState(player.jersey)
+  const [details, setDetails] = useState({ position: player.position ?? '', height: player.height ?? '', year: player.year ?? '' })
   const [error, setError] = useState<string | null>(null)
   const save = async (patch: PlayerPatch, close = true) => {
     try {
@@ -24,7 +26,7 @@ function EditPlayer({ player, repository, onSaved, onClose }: { player: Player; 
   }
   return (
     <Sheet title="Edit player" onClose={onClose}>
-      <form className="stack" onSubmit={(e) => { e.preventDefault(); void save({ displayName: name, jersey: jersey.trim() }) }}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); void save({ displayName: name, jersey: jersey.trim(), ...details }) }}>
         <div className="photo-row">
           <Face photo={player.photo} number={player.jersey} label={player.displayName} />
           <label className="file">{player.photo ? 'Change photo' : 'Add a photo'}
@@ -43,6 +45,11 @@ function EditPlayer({ player, repository, onSaved, onClose }: { player: Player; 
         <div className="two">
           <label className="narrow">Jersey<input value={jersey} onChange={(e) => setJersey(e.target.value)} maxLength={3} inputMode="numeric" autoComplete="off" /></label>
           <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" /></label>
+        </div>
+        <div className="three">
+          {([['position', 'Position'], ['height', 'Height'], ['year', 'Class']] as const).map(([key, label]) => (
+            <label key={key}>{label}<input value={details[key]} onChange={(e) => setDetails({ ...details, [key]: e.target.value })} maxLength={DETAIL_LENGTH} autoComplete="off" /></label>
+          ))}
         </div>
         <p className="quiet">Renaming a player does not change drills already recorded.</p>
         {error && <p className="alert" role="alert">{error}</p>}
@@ -80,7 +87,7 @@ export function RosterScreen({ repository }: { repository: PracticeRepository })
             <li key={p.id} className={p.active ? '' : 'inactive'}>
               <a className="who" href={`#/reports/${p.id}`}>
                 <Face photo={p.photo} number={p.jersey} label={p.displayName} />
-                <span><b>{p.displayName}</b><small>{[p.jersey ? `#${p.jersey}` : 'No number', !p.active && 'Inactive'].filter(Boolean).join(', ')}</small></span>
+                <span><b>{p.displayName}</b><small>{about(p, 'No number')}</small></span>
               </a>
               {canManage && <button aria-label={`Edit ${p.displayName}`} onClick={() => setEditing(p.id)}><Icon name="edit" size={16} />Edit</button>}
             </li>

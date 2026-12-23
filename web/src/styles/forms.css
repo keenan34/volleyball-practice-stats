@@ -54,6 +54,7 @@ legend { padding: 0 0 0.4rem; font-weight: 700; }
 .inactive .who { opacity: 0.72; }
 .photo-row { display: flex; align-items: center; gap: 1rem; }
 .photo-row .face { width: 84px; height: 84px; font-size: 1.5rem; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
 .two, .player-form { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 10px; align-items: end; }
 .player-form { grid-template-columns: 5.5rem minmax(0, 1fr) auto; }
 .player-form .alert { grid-column: 1 / -1; }
