@@ -33,6 +33,7 @@ export function ScoringGuide({ repository, onClose }: { repository: PracticeRepo
         <p><b>Attack, serve and short court</b> have no targets. They are green above the team’s combined result and red below it. Short court compares with an even record.</p>
         <h3>Ranks</h3>
         <p>The rank is a player’s place among teammates with at least {settings.minReps} reps in that skill. “Few” means less than that. Short court has no minimum. A dash means nothing was recorded. Ties share a rank, and searching never changes it.</p>
+        <p><b>Needs work</b> puts the players with the most red results first and names those skills. If two players have the same number, the one further behind their teammates comes first.</p>
         <h3>How the others are counted</h3>
         <p>Attack efficiency is kills minus errors, divided by attempts. Serve efficiency is aces minus errors, divided by serves. Short court is wins and losses, ranked by the share won.</p>
         <p>These come from Excel without dates, so they show for all practices only.</p>

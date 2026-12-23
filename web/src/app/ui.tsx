@@ -15,14 +15,14 @@ export const Face = ({ photo, number, label }: { photo?: string; number: string;
   photo ? <img className="face" src={photo} alt="" width={38} height={38} /> : <span className="face plate" aria-hidden="true">{jerseyText(number, label)}</span>
 
 /** Every screen inside the app bar: a title, its actions, then the content. */
-export function Page({ title, sub, actions, narrow, children }: {
-  title: string; sub?: ReactNode; actions?: ReactNode; narrow?: boolean; children?: ReactNode
+export function Page({ title, sub, actions, narrow, hideTitle, children }: {
+  title: string; sub?: ReactNode; actions?: ReactNode; narrow?: boolean; /** Still read aloud, where the navigation already shows it. */ hideTitle?: boolean; children?: ReactNode
 }) {
   useEffect(() => { document.title = `${title} | LFC Volleyball` }, [title])
   return (
     <main className={`page${narrow ? ' narrow' : ''}`} id="main" tabIndex={-1}>
       <div className="titlebar">
-        <div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+        <div className={hideTitle ? 'sr' : undefined}><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
         {actions && <div className="actions">{actions}</div>}
       </div>
       {children}

@@ -4,7 +4,7 @@ import { move } from '../app/motion'
 import { Face } from '../app/ui'
 import { count } from '../app/format'
 import { ordinal, skillInfo, type Skill } from './board'
-import { QA, type Column, type Sort } from './columns'
+import { NEEDS, needsWork, QA, SHORT, type Column, type Sort } from './columns'
 import type { Metric, PlayerView } from './reportModel'
 import { about } from '../roster/details'
 
@@ -17,11 +17,19 @@ export function sayMetric(m: Metric, of: number): string {
   return `${name}, ${m.text}, ${count(m.entry.n, unit.slice(0, -1))}, ${m.entry.rank === null ? 'too few to rank' : `${ordinal(m.entry.rank)} of ${of}, ${m.entry.toneText.toLowerCase()}`}`
 }
 
-export function Badge({ metric: m, display = 'rank' }: { metric: Metric; display?: Display }) {
+/** `of` adds how many are ranked, for a phone, where no heading can say it. */
+export function Badge({ metric: m, display = 'rank', of }: { metric: Metric; display?: Display; of?: number }) {
   if (!m.entry || display === 'scores') return null
   if (display === 'reps') return <span className="badge limited">{m.entry.n}</span>
-  return <span className={`badge ${m.entry.tone ?? 'limited'}`}>{m.entry.rank === null ? 'Few' : ordinal(m.entry.rank)}</span>
+  return <span className={`badge ${m.entry.tone ?? 'limited'}`}>{m.entry.rank === null ? 'Few' : of ? `${m.entry.rank}/${of}` : ordinal(m.entry.rank)}</span>
 }
+
+/** What a skill's color is measured against. */
+export const rule = (skill: Skill, hasTarget: boolean) => (skill === 'short-court' ? 'even' : hasTarget ? 'target' : 'team')
+
+const Under = ({ player: p, needs }: { player: PlayerView; needs: boolean }) => (
+  <small className={needs && needsWork(p).length ? 'needs' : undefined}>{needs ? needsWork(p).map((s) => SHORT[s]).join(', ') || 'Nothing marked' : about(p)}</small>
+)
 
 const heat = (m: Metric, display: Display, hasTarget: boolean) =>
   display === 'heat' && m.entry
@@ -68,6 +76,7 @@ export function RankingTable({ title, players, columns, sort, onSort, selected, 
           {columns.map((c) => (
             <th scope="col" key={c.id} aria-sort={aria(c.id)} className={c.extra ? 'extra' : ''}>
               {c.value ? head(c.id, c.head, c.spoken) : <span title={c.spoken}>{c.head}</span>}
+              {c.skill && <small>{pool[c.skill].ranked} ranked · vs {rule(c.skill, pool[c.skill].hasTarget)}</small>}
             </th>
           ))}
         </tr>
@@ -78,7 +87,7 @@ export function RankingTable({ title, players, columns, sort, onSort, selected, 
             <th scope="row">
               <button className="who" onClick={() => onSelect(p.id)} aria-pressed={opensSheet ? undefined : p.id === selected} aria-haspopup={opensSheet ? 'dialog' : undefined}>
                 <Face photo={p.photo} number={p.jersey} label={p.name} />
-                <span><b>{p.name}</b><small>{about(p)}</small></span>
+                <span><b>{p.name}</b><Under player={p} needs={sort.id === NEEDS} /></span>
               </button>
             </th>
             {columns.map((c) => {
@@ -105,7 +114,7 @@ export function RankingTable({ title, players, columns, sort, onSort, selected, 
 }
 
 /** The same results for a phone: everyone's name, then five numbers in one row. */
-export function PhoneList({ players, columns, selected, onSelect, onDetail, display, pool }: Props) {
+export function PhoneList({ players, columns, sort, selected, onSelect, onDetail, display, pool }: Props) {
   const main = columns.filter((c) => !c.extra)
   const extra = columns.filter((c) => c.extra)
   const list = useRef<HTMLUListElement>(null)
@@ -115,7 +124,7 @@ export function PhoneList({ players, columns, selected, onSelect, onDetail, disp
         <li key={p.id} data-qa-player-group data-qa-fit className={p.id === selected ? 'selected' : ''} style={{ viewTransitionName: `row-${p.id}` } as CSSProperties}>
           <button className="who" onClick={() => onSelect(p.id)} aria-haspopup="dialog">
             <Face photo={p.photo} number={p.jersey} label={p.name} />
-            <span><b>{p.name}</b><small>{about(p)}</small></span>
+            <span><b>{p.name}</b><Under player={p} needs={sort.id === NEEDS} /></span>
             <Icon name="right" size={16} />
           </button>
           <div className="lanes">
@@ -125,7 +134,7 @@ export function PhoneList({ players, columns, selected, onSelect, onDetail, disp
               const m = p.metrics[c.skill]
               const h = heat(m, display, pool[c.skill].hasTarget)
               return m.entry
-                ? <button key={c.id} data-qa-skill={QA[c.skill]} className={`lane-cell${h.className}`} style={h.style} onClick={() => onDetail(c.skill!, p.id)} aria-label={`${p.name}, ${sayMetric(m, pool[c.skill].ranked)}`}>{inside}<Badge metric={m} display={display} /></button>
+                ? <button key={c.id} data-qa-skill={QA[c.skill]} className={`lane-cell${h.className}`} style={h.style} onClick={() => onDetail(c.skill!, p.id)} aria-label={`${p.name}, ${sayMetric(m, pool[c.skill].ranked)}`}>{inside}<Badge metric={m} display={display} of={pool[c.skill].ranked} /></button>
                 : <div key={c.id} data-qa-skill={QA[c.skill]} className="lane-cell missing">{inside}</div>
             })}
           </div>

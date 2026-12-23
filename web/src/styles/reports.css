@@ -32,7 +32,7 @@
 .tools-end select { width: 9rem; min-height: 40px; font-size: 0.9rem; }
 .search { display: flex; align-items: center; gap: 0; position: relative; }
 .search .icon { position: absolute; left: 0.65rem; color: var(--secondary); pointer-events: none; }
-.search input { width: clamp(9.5rem, 15vw, 14rem); min-height: 40px; padding-left: 2.2rem; font-size: 0.9rem; }
+.search input { width: clamp(9.5rem, 12vw, 14rem); min-height: 40px; padding-left: 2.2rem; font-size: 0.9rem; }
 .segments { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-s); background: #ededf0; }
 .segments button { min-height: 34px; padding: 0 0.8rem; border: 0; border-radius: 6px; background: none; color: var(--secondary); font-size: 0.86rem; }
 .segments [aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(20 20 25 / 18%); }
@@ -40,11 +40,17 @@
 /* Rankings */
 .rankings { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
 .rankings :is(th, td) { padding: 0; border-top: 1px solid var(--row-line); text-align: center; font-size: 0.92rem; font-weight: 550; }
-.rankings tr > :first-child { width: 27%; text-align: left; }
+/* Wide enough for the longest position, height and class on one line. */
+.rankings tr > :first-child { width: max(27cqw, 15.5rem); text-align: left; }
 .rankings thead th { background: #f4f4f6; border-top-color: var(--line); color: var(--secondary); font-size: 0.8125rem; font-weight: 600; }
 .rankings thead button { width: 100%; min-height: 42px; gap: 3px; padding: 0 2px; border: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; }
 .rankings thead th:first-child button { justify-content: flex-start; padding-left: 20px; }
 .rankings thead .icon { color: #9a9ca5; }
+/* Column names stay in view down a long roster. */
+.rankings thead th { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rankings thead th:has(small) button { min-height: 24px; padding-top: 3px; }
+.rankings thead th button::after { content: ''; position: absolute; inset: 0; } /* The whole heading sorts. */
+.rankings thead small { display: block; padding: 0 2px 4px; font-size: 0.75rem; line-height: 1.2; }
 .rankings [aria-sort], .rankings [aria-sort] .icon { color: var(--ink); }
 .rankings tbody tr { height: 61px; }
 .rankings tbody tr > * { background: var(--row, var(--surface)); }
@@ -60,6 +66,12 @@
 .rankings :focus-visible, .phone-list :focus-visible { outline-offset: -3px; }
 .missing { color: #85878f; font-weight: 450 !important; }
 .rankings small { color: var(--secondary); font-weight: 450; }
+.rankings small.needs, .phone-list .who small.needs { color: var(--ink); font-weight: 600; }
+.needs-switch { min-height: 40px; font-size: 0.9rem; }
+.needs-switch[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.color-key .badges { gap: 4px; }
+.color-key .badge { min-width: 0; padding-inline: 0.35rem; }
+.matrix-foot .link { font-weight: 600; }
 .rankings td > small { display: block; font-size: 0.75rem; }
 .rankings td .bar { width: 78%; margin-inline: auto; }
 .rankings tfoot > tr > * { height: 48px; background: var(--band); border-top-color: var(--line); }
@@ -67,15 +79,14 @@
 .heat { background: color-mix(in oklab, var(--tint) var(--heat, 100%), white) !important; }
 .heat.limited { background: none !important; }
 .rankings td.heat { box-shadow: inset 0 0 0 1.5px var(--surface); }
-@container matrix (max-width: 52rem) {
+@container matrix (max-width: 54rem) {
   .extra { display: none; }
-  .rankings tr > :first-child { width: 29%; }
   .score { gap: 4px; font-size: 0.9rem; }
   .score b { min-width: 3em; }
   .score .badge { min-width: 2.75rem; padding-inline: 0.15rem; }
 }
 /* A narrow table puts the rank under the number, so a record like 101–100 never breaks. */
-@container matrix (max-width: 50rem) {
+@container matrix (max-width: 54rem) {
   .score { flex-direction: column; gap: 3px; padding-block: 5px; }
   .score b, .score b:only-child { min-width: 0; text-align: center; }
 }
@@ -87,7 +98,6 @@
 .badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .badges .badge { padding-inline: 0.5rem; }
 .matrix-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 1rem; padding: 10px 20px 14px; border-top: 1px solid var(--row-line); font-size: 0.8125rem; }
-.matrix-foot .link { font-weight: 600; }
 .matrix-foot .quiet { flex-basis: 100%; font-size: 0.8125rem; }
 
 /* The same results on a phone */
@@ -114,7 +124,7 @@ div.lane-cell { font-size: 0.9rem; line-height: 1.2; }
 .lane-cell:nth-child(5n + 1) { border-left: 0; }
 /* Very large text on a small phone: the name needs the room more than the photo. */
 @container (max-width: 12rem) { .phone-list .more dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } .phone-list .lane-cell b { font-size: 0.85rem; } .phone-list .who { grid-template-columns: minmax(0, 1fr) auto; } .phone-list .who .face { display: none; } }
-@container (max-width: 17rem) { .lanes.lanes.lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lanes [data-qa-skill='shortCourt']:nth-child(5) { grid-column: span 2; } }
+@container (max-width: 17rem) { .lane-cell .badge { min-width: 0; padding-inline: 0; } .lanes.lanes.lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lanes [data-qa-skill='shortCourt']:nth-child(5) { grid-column: span 2; } }
 .more summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-size: 0.8125rem; font-weight: 600; color: var(--secondary); cursor: pointer; }
 .more dl { display: grid; gap: 6px; padding: 0 8px 4px; }
 .more dl > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: 0.75rem; font-size: 0.9rem; }
@@ -318,11 +328,14 @@ dialog .profile-body { padding: 0; }
   .tools { padding: 10px 12px; gap: 8px; }
   .tools h2 { margin-right: auto; }
   .tools-end { display: contents; }
-  /* Search and Display always share a line. */
-  .tools-end:not(:has(select)) .search { flex-basis: calc(100% - 52px); }
-  .phone-sort { display: flex; flex: 1 1 10.4rem; gap: 6px; }
-  .phone-sort select { flex: 1; min-width: 0; padding-left: 0.6rem; }
+  /* The search box opens on its own line. */
+  .tools-end .search { order: 1; flex-basis: 100%; }
+  .phone-sort { display: flex; flex: 1 1 6.5rem; }
+  .phone-sort select { flex: 1; min-width: 0; padding-left: 0.6rem; padding-right: 1.7rem; background-position-x: right 0.5rem; }
   .count-tag.all { display: none; }
+  .needs-switch { min-height: 44px; padding-inline: 0.55rem; font-size: 0.875rem; }
+  .color-key { padding: 0 12px 8px; }
+  .color-key .quiet { margin-top: 5px; font-size: 0.75rem; line-height: 1.3; }
   .tools-end select { flex: 1 1 8.4rem; width: auto; min-height: 44px; font-size: 1rem; }
   .search { flex: 1 1 9.5rem; min-width: 0; }
   .search input { width: 100%; min-height: 44px; font-size: 1rem; }
@@ -369,3 +382,5 @@ dialog .profile-body { padding: 0; }
   .search input { padding-left: 2rem; }
 }
 @media (max-height: 45em) { .inspector { position: static; } }
+/* The smallest phones give the sort list its own line, so its choice can be read. */
+@media (max-width: 22.5em) { .phone-sort { order: 1; flex-basis: 100%; } .tools:has(.needs-switch) .needs-switch { margin-right: auto; } }

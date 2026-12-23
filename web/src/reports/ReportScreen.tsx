@@ -11,13 +11,13 @@ import { statsCsv, statsFilename } from '../exports/statsCsv'
 import { reportCsv, summaryFilename } from '../exports/summaryCsv'
 import type { PracticeRepository } from '../storage/types'
 import { SKILLS, type Skill } from './board'
-import { columnsFor, SHORT, sortPlayers, type Sort } from './columns'
+import { columnsFor, NEEDS, SHORT, sortPlayers, type Sort } from './columns'
 import { comparable, Comparison } from './CompareScreen'
 import { Court, Segments } from './Court'
 import { useRange } from './Filters'
 import { writeFilter } from './passing'
 import { Profile } from './Profile'
-import { PhoneList, RankingTable, type Display } from './Rankings'
+import { PhoneList, RankingTable, rule, type Display } from './Rankings'
 import { buildReport, searchPlayers, teamReps } from './reportModel'
 import { openGuide } from './ScoringGuide'
 import { SkillDetail } from './SkillDetail'
@@ -34,6 +34,8 @@ const DISPLAYS: { value: Display; label: string; about: string }[] = [
   { value: 'scores', label: 'Results only', about: 'The quietest view' },
   { value: 'heat', label: 'Heatmap', about: 'Stronger color means further from average' },
 ]
+/** Marks the lowest-first half of the phone's sort list. */
+const LOW = 'low'
 const DISPLAY_KEY = 'lfc-table-display'
 const savedDisplay = (): Display => DISPLAYS.find((d) => d.value === localStorage.getItem(DISPLAY_KEY))?.value ?? 'rank'
 
@@ -60,6 +62,7 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
   const [lead, setLead] = useKept('lead')
   const [display, setDisplay] = useState(savedDisplay)
   const [open, setOpen] = useState<Open>(null)
+  const [searching, setSearching] = useState(search !== '')
   const [note, setNote] = useState<Said>(null)
   const beside = useMedia('(min-width: 68.8125em)')
   const phone = useMedia('(max-width: 46.875em)')
@@ -79,12 +82,12 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
     </nav>
   )
   if (!report || !model) {
-    return <Page title="Player analytics">{tabs}{error ? <p className="alert" role="alert">{error}</p> : <div className="panel loading" role="status">Adding up stats…</div>}</Page>
+    return <Page title="Player analytics" hideTitle={phone}>{tabs}{error ? <p className="alert" role="alert">{error}</p> : <div className="panel loading" role="status">Adding up stats…</div>}</Page>
   }
 
   const focus = view === 'passing' ? filter.serveType ?? lead : FOCUS[view]
   const columns = columnsFor(view, model, view === 'passing' ? filter.serveType : null)
-  const sort = sorts[view] && [...columns.map((c) => c.id), 'player'].includes(sorts[view].id) ? sorts[view] : { id: view === 'players' ? 'player' : view === 'passing' ? filter.serveType ?? 'topspin' : view, first: true }
+  const sort = sorts[view] && [...columns.map((c) => c.id), 'player', NEEDS].includes(sorts[view].id) ? sorts[view] : { id: view === 'players' ? 'player' : view === 'passing' ? filter.serveType ?? 'topspin' : view, first: true }
   const setSort = (next: Sort) => setSorts({ ...sorts, [view]: next })
   const inView = model.roster.filter((p) => (view === 'players' ? true : view === 'passing' ? p.passing : p.metrics[view].entry))
   const shown = sortPlayers(searchPlayers(inView, search), columns, sort, model)
@@ -95,11 +98,24 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
     setSelected(id)
     if (!beside) setOpen({ kind: 'profile' })
   }
+  const showCourt = court && focus !== null && inView.length > 0
+  // Phones have no column headings, so the key says what each color is measured against.
+  const skills = columns.flatMap((c) => c.skill ?? [])
+  const rules = [['target', 'coach’s targets'], ['team', 'team average'], ['even', 'even record']].flatMap(([key, text]) => {
+    const names = skills.filter((s) => rule(s, pool[s].hasTarget) === key).map((s) => SHORT[s])
+    return names.length ? `${names.join(', ')}: ${text}.` : []
+  }).join(' ')
+  const displayButton = <button className="square" aria-label="Table display" title="Table display" onClick={() => setOpen({ kind: 'display' })}><Icon name="sliders" /></button>
+  const colorKey = (showCourt || display === 'rank' || display === 'heat') && (
+    <div className="color-key">
+      <p className="badges"><span className="badge strong">Strong</span><span className="badge middle">In between</span><span className="badge low">Needs work</span><span className="badge limited">Few</span></p>
+      {phone && <p className="quiet">{rules}</p>}
+    </div>
+  )
   const list = {
     title, players: shown, columns, sort, onSort: setSort, selected: current?.id ?? null, onSelect: select, display, pool, opensSheet: !beside,
     onDetail: (skill: Skill, id: string) => { setSelected(id); setOpen({ kind: 'detail', skill, id }) },
   }
-  const showCourt = court && focus !== null && inView.length > 0
 
   const save = async () => {
     try {
@@ -126,7 +142,7 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
   )
 
   return (
-    <Page title="Player analytics" actions={(
+    <Page title="Player analytics" hideTitle={phone} actions={(
       <>
         {range.picker}
         <button onClick={save} disabled={empty} aria-label="Export"><Icon name="download" /><span className="long">Export</span></button>
@@ -154,30 +170,38 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
         <div className={`workspace${showCourt || !beside ? ' single' : ''}`}>
           <section className="panel matrix" aria-label={title}>
             <div className="tools">
-              <h2>{title} <span className={`count-tag${shown.length === inView.length ? ' all' : ''}`}>{shown.length === inView.length ? shown.length : `${shown.length} of ${inView.length}`}</span></h2>
+              <h2 className={phone && shown.length === inView.length ? 'sr' : undefined}>{title} <span className={`count-tag${shown.length === inView.length ? ' all' : ''}`}>{shown.length === inView.length ? shown.length : `${shown.length} of ${inView.length}`}</span></h2>
               {focus && (
                 <Segments label="View" value={court ? 'court' : 'table'} onChange={(v) => setCourt(v === 'court')} options={[{ value: 'table', label: phone ? 'List' : 'Table' }, { value: 'court', label: 'Court' }]} />
               )}
+              {view === 'players' && (
+                <button className="needs-switch" aria-pressed={sort.id === NEEDS} onClick={() => move(() => setSort({ id: sort.id === NEEDS ? 'player' : NEEDS, first: true }))}>Needs work</button>
+              )}
               {phone && !showCourt && (
                 <div className="phone-sort">
-                  <select aria-label="Sort by" value={sort.id} onChange={(e) => move(() => setSort({ id: e.target.value, first: true }))}>
+                  <select aria-label="Sort by" value={sort.id === NEEDS || sort.first ? sort.id : `${sort.id} ${LOW}`} onChange={(e) => { const [id, low] = e.target.value.split(' '); move(() => setSort({ id: id!, first: !low })) }}>
                     <option value="player">Number</option>
-                    {columns.filter((c) => c.value).map((c) => <option key={c.id} value={c.id}>{c.skill ? SHORT[c.skill] : c.spoken ?? c.head}</option>)}
+                    {view === 'players' && <option value={NEEDS}>Most red</option>}
+                    {[['Highest first', ''], ['Lowest first', ` ${LOW}`]].map(([label, end]) => (
+                      <optgroup key={label} label={label}>{columns.filter((c) => c.value).map((c) => <option key={c.id} value={c.id + end}>{c.skill ? SHORT[c.skill] : c.spoken ?? c.head}</option>)}</optgroup>
+                    ))}
                   </select>
-                  <button className="square" aria-label={sort.first ? 'Reverse the order' : 'Back to the usual order'} onClick={() => move(() => setSort({ ...sort, first: !sort.first }))}><Icon name={(sort.id === 'player') === sort.first ? 'up' : 'down'} /></button>
                 </div>
               )}
+              {!phone && colorKey}
               <div className="tools-end">
                 {view === 'passing' && range.serve}
                 {!showCourt && (
                   <>
-                    <label className="search"><Icon name="search" size={17} /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" aria-label="Search players by name or number" autoComplete="off" /></label>
-                    <button className="square" aria-label="Table display" title="Table display" onClick={() => setOpen({ kind: 'display' })}><Icon name="sliders" /></button>
+                    {phone && <button className="square" aria-label="Search" aria-expanded={searching} onClick={() => { setSearch(''); setSearching(!searching) }}><Icon name="search" /></button>}
+                    {(!phone || searching) && <label className="search"><Icon name="search" size={17} /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" aria-label="Search players by name or number" autoComplete="off" autoFocus={phone} /></label>}
+                    {displayButton}
                   </>
                 )}
                 {view === 'passing' && canManage && <button aria-label="Targets" title="Passing targets" onClick={() => setOpen({ kind: 'targets' })}><Icon name="target" /><span className="long">Targets</span></button>}
               </div>
             </div>
+            {phone && colorKey}
             {showCourt ? (
               <div className="court-panel">
                 {view === 'passing' && !filter.serveType && <Segments label="Serve on the court" value={lead} onChange={setLead} options={[{ value: 'topspin', label: 'Topspin' }, { value: 'float', label: 'Float' }]} />}
@@ -187,7 +211,6 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
               <div className="empty"><h3>No matching players</h3><button onClick={() => setSearch('')}>Clear search</button></div>
             ) : phone ? <PhoneList {...list} /> : <RankingTable {...list} />}
             <div className="matrix-foot">
-              <p className="badges"><span className="badge strong">Strong</span><span className="badge middle">In between</span><span className="badge low">Needs work</span><span className="badge limited">Few</span></p>
               <button className="link" onClick={openGuide}>Scoring guide</button>
               <p className="quiet" data-testid="scope">
                 {view === 'players' || view === 'passing'
