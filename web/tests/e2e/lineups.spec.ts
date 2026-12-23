@@ -34,6 +34,7 @@ test('suggests, rotates, saves, and replaces someone who is hurt', async ({ page
   await expect(page.getByText('Saved Serving six.')).toBeVisible()
   await page.reload()
   await page.getByRole('button', { name: 'Serving six' }).click()
+  await expect(page.getByRole('button', { name: 'Serving six' })).toHaveAttribute('aria-pressed', 'true')
 
   const setter = (await page.getByRole('button', { name: /^Setter: / }).getAttribute('aria-label'))!.replace('Setter: ', '').replace(/, .*/, '')
   await page.getByRole('button', { name: 'Who can play' }).click()
