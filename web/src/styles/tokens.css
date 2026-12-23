@@ -36,7 +36,7 @@ button, .button {
 button:disabled { opacity: 0.42; cursor: default; }
 .primary { background: var(--red); border-color: var(--red); color: #fff; }
 .dark { background: var(--ink); border-color: var(--ink); color: #fff; }
-.bare { border-color: transparent; background: transparent; color: var(--secondary); }
+.bare { padding: 0; border-color: transparent; background: transparent; color: var(--secondary); }
 .square { width: 40px; padding: 0; flex: none; }
 .link { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; font-size: inherit; }
 @media (hover: hover) {

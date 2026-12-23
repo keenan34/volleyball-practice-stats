@@ -112,7 +112,7 @@ div.lane-cell { font-size: 0.9rem; line-height: 1.2; }
 .lane-cell .badge { min-width: 2.7rem; padding-inline: 0.2rem; }
 .lane-cell:nth-child(5n + 1) { border-left: 0; }
 /* Very large text on a small phone: the name needs the room more than the photo. */
-@container (max-width: 12rem) { .lane-cell b { font-size: 0.8rem; } .phone-list .who { grid-template-columns: minmax(0, 1fr) auto auto; } .phone-list .who .face { display: none; } }
+@container (max-width: 12rem) { .lane-cell b { font-size: 0.72rem; } .phone-list .who { grid-template-columns: minmax(0, 1fr) auto auto; } .phone-list .who .face { display: none; } }
 @container (max-width: 17rem) { .lanes.lanes.lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .more summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-size: 0.8125rem; font-weight: 600; color: var(--secondary); cursor: pointer; }
 .more dl { display: grid; gap: 6px; padding: 0 8px 4px; }
@@ -295,7 +295,8 @@ dialog .profile-body { padding: 0; }
 @media (max-width: 46.875em) {
   .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .short { display: inline; }
-  .titlebar:has(.range) > .actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; width: 100%; }
+  .titlebar:has(.range) > .actions { display: flex; flex-wrap: wrap; width: 100%; }
+  .titlebar .range { flex: 1 1 6.4rem; min-width: 0; }
   .titlebar .range { width: 100%; min-height: 44px; }
   .range-context label { flex: 1 1 9rem; display: grid; gap: 0.2rem; }
   .range-context input { width: 100%; min-height: 44px; }

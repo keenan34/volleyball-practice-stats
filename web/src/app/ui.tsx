@@ -49,7 +49,7 @@ export function Sheet({ title, wide, onClose, children }: { title: string; wide?
     <dialog ref={ref} className={wide ? 'wide' : ''} aria-label={title}
       onCancel={(e) => { e.preventDefault(); onClose() }}
       onClick={(e) => { if (e.target === ref.current) onClose() }}>
-      <div className="dialog-head"><h2>{title}</h2><button className="bare" aria-label="Close" onClick={onClose}><Icon name="close" size={20} /></button></div>
+      <div className="dialog-head"><h2>{title}</h2><button className="bare square" aria-label="Close" onClick={onClose}><Icon name="close" size={20} /></button></div>
       <div className="dialog-body">{children}</div>
     </dialog>
   )

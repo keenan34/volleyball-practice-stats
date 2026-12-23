@@ -18,7 +18,7 @@ async function check(page: Page, where: string): Promise<string[]> {
     const name = (e: Element) => `${e.tagName}.${e.getAttribute('class') ?? ''} "${(e.textContent ?? '').trim().slice(0, 30)}"`
     for (const e of scope.querySelectorAll('button, a, h1, h2, h3, th, td, b, strong, small, input, select, [data-qa-fit], [data-qa-skill], text')) {
       const r = e.getBoundingClientRect()
-      if (r.width === 0 || e.closest('.sr, .long, .skip, .menu') || getComputedStyle(e).visibility === 'hidden') continue
+      if (r.width === 0 || e.closest('.sr, .long, .skip, .menu, details:not([open]) > :not(summary)') || getComputedStyle(e).visibility === 'hidden') continue
       if (r.left < -1 || r.right > wide + 1) out.push(`off screen: ${name(e)}`)
       const inner = e.matches('select, input, svg *') ? 0 : e.scrollWidth - e.clientWidth
       if (e.clientWidth > 0 && inner > 1) out.push(`cut off by ${inner}: ${name(e)}`)
@@ -68,6 +68,10 @@ test('every skill report and the court fit', async ({ page }) => {
   for (const view of ['passing', 'attacking', 'serving', 'short-court']) {
     await page.goto(`/#/reports?view=${view}`)
     await everySize(page, view)
+    if (view === 'short-court') continue
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('.phone-list details').evaluateAll((e) => { for (const d of e) (d as HTMLDetailsElement).open = true })
+    await everySize(page, `${view} breakdown`, SIZES.filter(([w]) => w <= 750))
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('button', { name: 'Court', exact: true }).click()
@@ -144,6 +148,7 @@ test('larger text reflows instead of being cut', async ({ page }) => {
   await expect(page.locator('h1')).toBeVisible()
   await everySize(page, 'overview, text doubled', [[320, 800], [390, 844], [750, 900]])
   await page.goto('/#/reports?view=attacking')
+  await page.locator('.phone-list details').evaluateAll((e) => { for (const d of e) (d as HTMLDetailsElement).open = true })
   await everySize(page, 'attacking, text doubled', [[320, 800], [390, 844]])
 })
 
