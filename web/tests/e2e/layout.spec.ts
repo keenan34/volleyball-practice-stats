@@ -64,17 +64,22 @@ test('all five skills show for every player at every size', async ({ page }) => 
   expect(new Set(tops).size).toBe(1) // One row, even on the smallest phone.
 })
 
-test('every skill report and the court fit', async ({ page }) => {
-  for (const view of ['passing', 'attacking', 'serving', 'short-court']) {
+for (const view of ['passing', 'attacking', 'serving', 'short-court']) {
+  test(`the ${view} report fits`, async ({ page }) => {
     await page.goto(`/#/reports?view=${view}`)
+    await expect(page.locator('.rankings tbody tr').first()).toBeVisible()
     await everySize(page, view)
-    if (view === 'short-court') continue
+    if (view === 'short-court') return
     await page.setViewportSize({ width: 390, height: 844 })
     await page.locator('.phone-list details').evaluateAll((e) => { for (const d of e) (d as HTMLDetailsElement).open = true })
     await everySize(page, `${view} breakdown`, SIZES.filter(([w]) => w <= 750))
-  }
+  })
+}
+test('the court fits', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/reports?view=short-court')
   await page.getByRole('button', { name: 'Court', exact: true }).click()
+  await expect(page.locator('.court')).toBeVisible()
   await everySize(page, 'court', SIZES.filter(([w]) => w >= 375))
 })
 
