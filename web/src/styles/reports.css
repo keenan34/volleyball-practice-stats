@@ -68,14 +68,14 @@
 .heat { background: color-mix(in oklab, var(--tint) var(--heat, 100%), white) !important; }
 .heat.limited { background: none !important; }
 .rankings td.heat { box-shadow: inset 0 0 0 1.5px var(--surface); }
-@container matrix (max-width: 52rem) {
+@container matrix (max-width: 54rem) {
   .extra { display: none; }
   .score { gap: 4px; font-size: 0.9rem; }
   .score b { min-width: 3em; }
   .score .badge { min-width: 2.75rem; padding-inline: 0.15rem; }
 }
 /* A narrow table puts the rank under the number, so a record like 101–100 never breaks. */
-@container matrix (max-width: 50rem) {
+@container matrix (max-width: 54rem) {
   .score { flex-direction: column; gap: 3px; padding-block: 5px; }
   .score b, .score b:only-child { min-width: 0; text-align: center; }
 }
