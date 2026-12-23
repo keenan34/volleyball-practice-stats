@@ -31,9 +31,13 @@ export interface Player {
   createdAt: string
   /** A small JPEG data URL. Missing without a photo. */
   photo?: string
+  position?: string
+  height?: string
+  /** Class year, such as Fr. or Jr. */
+  year?: string
 }
 
-export type PlayerPatch = Partial<Pick<Player, 'displayName' | 'jersey' | 'active' | 'photo'>>
+export type PlayerPatch = Partial<Pick<Player, 'displayName' | 'jersey' | 'active' | 'photo' | 'position' | 'height' | 'year'>>
 
 export interface Practice {
   id: string

@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { isGrade, isServeType } from '../scoring/scoring'
+import { DETAIL_LENGTH, isDetail } from '../roster/details'
 import { isPhoto } from '../roster/photo'
 import { settingsProblem } from './settings'
 import {
@@ -152,6 +153,11 @@ export class DexiePracticeRepository implements PracticeRepository {
   ): Promise<void> {
     const next = { ...patch }
     if (next.photo !== undefined && !isPhoto(next.photo)) throw new ValidationError('That photo cannot be used.')
+    for (const key of ['position', 'height', 'year'] as const) {
+      if (next[key] === undefined) continue
+      next[key] = next[key].trim()
+      if (!isDetail(next[key])) throw new ValidationError(`Keep position, height and class to ${DETAIL_LENGTH} characters.`)
+    }
     if (next.displayName !== undefined) {
       next.displayName = next.displayName.trim()
       if (!next.displayName) throw new ValidationError('Enter a player name.')

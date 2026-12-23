@@ -17,7 +17,8 @@ export function season(photos: string[] = []): BackupData {
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647
   const at = (d: string, i = 0) => new Date(Date.parse(`${d}T22:00:00Z`) + i * 4000).toISOString()
   const players: Player[] = NAMES.map((displayName, i) => ({
-    id: id(i), teamId: TEAM, displayName, jersey: i === 15 ? '' : String(i), active: i !== 16, createdAt: at('2026-08-20'), ...(photos.length && i % 3 !== 2 ? { photo: photos[i % photos.length] } : {}),
+    id: id(i), teamId: TEAM, displayName, jersey: i === 15 ? '' : String(i), active: i !== 16, createdAt: at('2026-08-20'),
+    ...(i !== 9 ? { position: ['L/DS', 'OH/OPP', 'MB', 'S', 'OPP'][i % 5]!, height: `${5 + (i % 3 ? 1 : 0)}'${i % 12}"`, year: ['Fr.', 'So.', 'Jr.', 'Sr.'][i % 4]! } : {}), ...(photos.length && i % 3 !== 2 ? { photo: photos[i % photos.length] } : {}),
   }))
   const skill = (i: number, serve: ServeType) => 0.35 + ((i * 7) % 13) / 24 + (serve === 'float' ? 0.12 : 0)
   const data: BackupData = {

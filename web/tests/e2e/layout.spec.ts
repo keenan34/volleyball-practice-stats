@@ -175,6 +175,7 @@ test('the first screen shows as many players as the design asks for', async ({ p
     expect(seen.first).toBeLessThanOrEqual(445)
   }
   await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('.strip-panel .spark:visible')).toHaveCount(3)
   const second = await page.locator('[data-qa-player-group]').nth(1).boundingBox()
   expect(second!.y + 60).toBeLessThan(844)
 })

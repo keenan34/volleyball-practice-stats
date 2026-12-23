@@ -19,6 +19,9 @@ export interface PlayerView {
   jersey: string
   photo?: string
   active: boolean
+  position?: string
+  height?: string
+  year?: string
   metrics: Record<Skill, Metric>
   passing: PasserRow | null
   stats: Record<StatView, StatRow | null>
@@ -72,6 +75,7 @@ export function buildReport(data: BoardData, filter: ReportFilter): ReportModel 
     const passing = passers.get(id) ?? null
     return {
       id, name: player?.displayName ?? who.label, jersey: player?.jersey ?? who.jersey, photo: player?.photo, active: player?.active ?? false,
+      position: player?.position, height: player?.height, year: player?.year,
       passing, stats, reps: passing ? passing.float.reps + passing.topspin.reps : 0,
       practices: chosen.filter((s) => s.localDate !== null && scoreBoth(s, id) > 0).length,
       metrics: perSkill((skill) => {

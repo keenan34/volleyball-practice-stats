@@ -6,6 +6,7 @@ import { count } from '../app/format'
 import { ordinal, skillInfo, type Skill } from './board'
 import { QA, type Column, type Sort } from './columns'
 import type { Metric, PlayerView } from './reportModel'
+import { about } from '../roster/details'
 
 export type Display = 'rank' | 'reps' | 'scores' | 'heat'
 
@@ -77,7 +78,7 @@ export function RankingTable({ title, players, columns, sort, onSort, selected, 
             <th scope="row">
               <button className="who" onClick={() => onSelect(p.id)} aria-pressed={opensSheet ? undefined : p.id === selected} aria-haspopup={opensSheet ? 'dialog' : undefined}>
                 <Face photo={p.photo} number={p.jersey} label={p.name} />
-                <span><b>{p.name}</b><small>{[p.jersey && `#${p.jersey}`, !p.active && 'Inactive'].filter(Boolean).join(', ')}</small></span>
+                <span><b>{p.name}</b><small>{about(p)}</small></span>
               </button>
             </th>
             {columns.map((c) => {
@@ -114,8 +115,7 @@ export function PhoneList({ players, columns, selected, onSelect, onDetail, disp
         <li key={p.id} data-qa-player-group data-qa-fit className={p.id === selected ? 'selected' : ''} style={{ viewTransitionName: `row-${p.id}` } as CSSProperties}>
           <button className="who" onClick={() => onSelect(p.id)} aria-haspopup="dialog">
             <Face photo={p.photo} number={p.jersey} label={p.name} />
-            <b>{p.name}</b>
-            <small>{p.jersey && `#${p.jersey}`}{!p.active && ' Inactive'}</small>
+            <span><b>{p.name}</b><small>{about(p)}</small></span>
             <Icon name="right" size={16} />
           </button>
           <div className="lanes">

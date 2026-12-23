@@ -11,6 +11,7 @@ import { isAllPractices, scoreSessions, standing, writeFilter } from './passing'
 import { PlayerStats } from './PlayerStats'
 import { StandingTag } from './StandingTag'
 import { useReport } from './useReport'
+import { about } from '../roster/details'
 
 function compare(player: PassingMetrics, group: PassingMetrics): string {
   if (player.meanGrade === null || group.meanGrade === null) return ''
@@ -37,7 +38,7 @@ export function PlayerScreen({
   const own = chosen.filter((s) => s.passers.has(playerId)).reverse()
 
   return (
-    <Page title={label} narrow sub={(row?.jersey || player?.jersey) && `#${row?.jersey || player?.jersey}`}
+    <Page title={label} narrow sub={player ? about(player) : row?.jersey && `#${row.jersey}`}
       actions={<><a className="button" href={`#/reports?${new URLSearchParams([['view', 'players'], ...new URLSearchParams(writeFilter({ ...filter, serveType: null }).slice(1))])}`}>All players</a><a className="button" href={`#/reports${writeFilter(filter)}`}>Passing report</a></>}>
       <div className="player-tools">
         {player?.photo && <img className="portrait" src={player.photo} alt="" />}

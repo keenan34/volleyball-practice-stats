@@ -42,6 +42,11 @@ describe('repository', () => {
     expect(lineup.map((e) => e.playerId)).toEqual([B, A])
     expect(lineup[1]!.label).toBe('Passer 08')
   })
+  it('keeps position, height and class, trims them, and refuses long ones', async () => {
+    await repo.updatePlayer(A, { position: ' OH/OPP ', height: `6'2"`, year: 'Fr.' })
+    expect((await repo.listPlayers()).find((p) => p.id === A)).toMatchObject({ position: 'OH/OPP', height: `6'2"`, year: 'Fr.' })
+    await expect(repo.updatePlayer(A, { position: 'a position that is long' })).rejects.toThrow('Keep position')
+  })
   it('applies a retried create once', async () => {
     const op = createOp()
     expect(await repo.apply(op)).toBe('applied')

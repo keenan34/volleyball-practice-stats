@@ -109,7 +109,10 @@ test('a second device gets the roster, import and practice, including reps recor
   // Signing out leaves nothing behind.
   await two.getByRole('button', { name: 'Sign out' }).click()
   await expect(two.getByRole('heading', { name: 'Staff sign-in' })).toBeVisible()
-  expect(await two.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).not.toContain('lfc-team')
+  // Signing out reloads the page, so ask again if that interrupts the question.
+  await expect(async () => {
+    expect(await two.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).not.toContain('lfc-team')
+  }).toPass({ timeout: 10_000 })
 })
 
 test('practices from before signing in can be added, matched to the team’s players', async ({ browser }) => {
