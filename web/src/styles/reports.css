@@ -40,7 +40,8 @@
 /* Rankings */
 .rankings { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
 .rankings :is(th, td) { padding: 0; border-top: 1px solid var(--row-line); text-align: center; font-size: 0.92rem; font-weight: 550; }
-.rankings tr > :first-child { width: 27%; text-align: left; }
+/* Wide enough for the longest position, height and class on one line. */
+.rankings tr > :first-child { width: max(27cqw, 15.5rem); text-align: left; }
 .rankings thead th { background: #f4f4f6; border-top-color: var(--line); color: var(--secondary); font-size: 0.8125rem; font-weight: 600; }
 .rankings thead button { width: 100%; min-height: 42px; gap: 3px; padding: 0 2px; border: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; }
 .rankings thead th:first-child button { justify-content: flex-start; padding-left: 20px; }
@@ -69,7 +70,6 @@
 .rankings td.heat { box-shadow: inset 0 0 0 1.5px var(--surface); }
 @container matrix (max-width: 52rem) {
   .extra { display: none; }
-  .rankings tr > :first-child { width: 29%; }
   .score { gap: 4px; font-size: 0.9rem; }
   .score b { min-width: 3em; }
   .score .badge { min-width: 2.75rem; padding-inline: 0.15rem; }

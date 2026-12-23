@@ -179,3 +179,20 @@ test('the first screen shows as many players as the design asks for', async ({ p
   const second = await page.locator('[data-qa-player-group]').nth(1).boundingBox()
   expect(second!.y + 60).toBeLessThan(844)
 })
+
+test('number, position, height and class stay on one line', async ({ page }) => {
+  await page.goto('/#/')
+  await expect(page.locator('.rankings tbody tr')).toHaveCount(17)
+  const wrapped: string[] = []
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    await settle(page)
+    wrapped.push(...(await page.locator('.rankings .who small, .phone-list .who small').evaluateAll((e) => e.filter((x) => {
+      const range = document.createRange()
+      range.selectNodeContents(x)
+      const tops = [...range.getClientRects()].map((r) => r.top)
+      return !x.textContent!.includes('Inactive') && Math.max(...tops) - Math.min(...tops) > 4
+    }).map((x) => x.textContent!))).map((t) => `${width}: ${t}`))
+  }
+  expect(wrapped).toEqual([])
+})
