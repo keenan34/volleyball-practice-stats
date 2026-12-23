@@ -8,7 +8,7 @@ import {
   runTransaction, serverTimestamp, setDoc, Timestamp, where, type DocumentData,
 } from 'firebase/firestore/lite'
 import { FIREBASE_CONFIG } from './config'
-import { AccessDenied, Offline, type CloudDoc, type CloudStore, type Member, type Role } from './types'
+import { AccessDenied, areaOf, Offline, type CloudDoc, type CloudStore, type Member, type Role } from './types'
 
 /** Only the test build talks to the emulators. It is never deployed. */
 const EMULATOR = import.meta.env.MODE === 'emulator'
@@ -23,7 +23,7 @@ if (EMULATOR) {
 }
 
 const members = collection(db, 'teams/lfc/members')
-const docs = collection(db, 'teams/lfc/docs')
+const areas = { docs: collection(db, 'teams/lfc/docs'), plans: collection(db, 'teams/lfc/plans') }
 const SIGNING_IN = 'lfc-signing-in'
 
 /** Turns Firebase errors into ones the app explains, and never waits forever on a weak signal. */
@@ -113,20 +113,20 @@ const toDoc = (key: string, d: DocumentData): CloudDoc => ({
 })
 
 export const cloudStore: CloudStore = {
-  async changedSince(time) {
+  async changedSince(time, area) {
     const found = await call(() =>
-      getDocs(query(docs, ...(time ? [where('updatedAt', '>', unpackTime(time))] : []), orderBy('updatedAt'))),
+      getDocs(query(areas[area], ...(time ? [where('updatedAt', '>', unpackTime(time))] : []), orderBy('updatedAt'))),
     )
     return found.docs.map((d) => toDoc(d.id, d.data()))
   },
   async get(key) {
-    const found = await call(() => getDoc(doc(docs, key)))
+    const found = await call(() => getDoc(doc(areas[areaOf(key)], key)))
     return found.exists() ? toDoc(key, found.data()) : null
   },
   put(key, expected, deleted, data) {
     return call(() =>
       runTransaction(db, async (tx) => {
-        const ref = doc(docs, key)
+        const ref = doc(areas[areaOf(key)], key)
         const now = await tx.get(ref)
         if ((now.exists() ? (now.data().version as number) : 0) !== expected) return false
         tx.set(ref, { version: expected + 1, updatedAt: serverTimestamp(), updatedBy: myEmail(), deleted, data })

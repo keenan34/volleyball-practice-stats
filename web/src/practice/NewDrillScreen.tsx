@@ -24,19 +24,21 @@ export function NewDrillScreen({
   const load = useCallback(async () => {
     const number = (p: Player) => Number(p.jersey || 999)
     const players = (await repository.listPlayers()).filter((p) => p.active).sort((a, b) => number(a) - number(b))
+    const status = new Map((await repository.listAvailability()).map((a) => [a.id, a.status]))
+    const well = players.filter((p) => status.get(p.id) !== 'out')
     if (!practiceId) {
       const newest = (await repository.listPractices()).find((p) => p.activeReps > 0)
       const last = newest && (await repository.getPractice(newest.practice.id))
       const passed = new Set(last?.receptions.filter((r) => r.voidedAt === null).map((r) => r.playerId))
-      const usual = players.filter((p) => passed.has(p.id)).map((p) => p.id)
-      return { players, usual: usual.length > 0 ? usual : players.map((p) => p.id), fromLast: usual.length > 0 }
+      const usual = well.filter((p) => passed.has(p.id)).map((p) => p.id)
+      return { players, status, usual: usual.length > 0 ? usual : well.map((p) => p.id), fromLast: usual.length > 0 }
     }
     const practice = await repository.getPractice(practiceId)
     if (!practice) return null
     // Start from the previous drill's lineup, which is usually still on court.
-    const active = new Set(players.map((p) => p.id))
+    const active = new Set(well.map((p) => p.id))
     const last = practice.drills.at(-1)?.lineup.filter((e) => e.active).map((e) => e.playerId) ?? []
-    return { players, usual: last.filter((id) => active.has(id)), fromLast: false }
+    return { players, status, usual: last.filter((id) => active.has(id)), fromLast: false }
   }, [repository, practiceId])
   const { data, error: loadError, reload } = useLoad(load)
   if (data === null || loadError) return <Missing error={loadError} />
@@ -90,7 +92,7 @@ export function NewDrillScreen({
         <section className="panel card">
           <h2>Passers</h2>
           <p className="quiet">{data?.fromLast ? 'These are the passers from your last practice. ' : ''}Tap to add or take out.</p>
-          <PasserPicker people={players.map((p) => ({ id: p.id, name: p.displayName, jersey: p.jersey, photo: p.photo }))} chosen={new Set(lineup)}
+          <PasserPicker people={players.map((p) => ({ id: p.id, name: p.displayName, jersey: p.jersey, photo: p.photo, status: data?.status.get(p.id) }))} chosen={new Set(lineup)}
             onToggle={(id) => setChosen(lineup.includes(id) ? lineup.filter((x) => x !== id) : [...lineup, id])} />
           <div className="actions pick-all">
             <button onClick={() => setChosen(players.map((p) => p.id))} disabled={lineup.length === players.length}>Everyone</button>

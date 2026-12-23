@@ -199,7 +199,31 @@ export interface History {
   counts: HistoricalCount[]
 }
 
+export type LineupSystem = '5-1' | '6-2'
+export const SPOT_IDS = ['S1', 'S2', 'OH1', 'OH2', 'MB1', 'MB2', 'O1', 'O2', 'L'] as const
+export type Spot = (typeof SPOT_IDS)[number]
+/** Player IDs. An empty spot is left out. */
+export type Spots = Partial<Record<Spot, string>>
+export interface SavedLineup {
+  id: string
+  name: string
+  system: LineupSystem
+  spots: Spots
+  updatedAt: string
+}
+
+/** Only whether someone can play. The reason is never stored. Available players have no entry. */
+export type AvailabilityStatus = 'out' | 'limited'
+export interface Availability {
+  /** The player's ID. */
+  id: string
+  status: AvailabilityStatus
+  since: string
+}
+
 export interface BackupData {
+  lineups: SavedLineup[]
+  availability: Availability[]
   teams: Team[]
   players: Player[]
   practices: Practice[]
@@ -246,6 +270,12 @@ export interface PracticeRepository {
   reopenPractice(id: string): Promise<void>
   /** Permanently deletes an unfinished practice and everything in it. */
   discardPractice(id: string): Promise<void>
+  listLineups(): Promise<SavedLineup[]>
+  saveLineup(lineup: Omit<SavedLineup, 'updatedAt'>): Promise<SavedLineup>
+  deleteLineup(id: string): Promise<void>
+  listAvailability(): Promise<Availability[]>
+  /** null means they can play. */
+  setAvailability(playerId: string, status: AvailabilityStatus | null): Promise<void>
   exportData(): Promise<BackupData>
   restoreData(data: BackupData): Promise<RestoreResult>
 }

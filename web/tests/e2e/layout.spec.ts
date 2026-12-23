@@ -200,3 +200,21 @@ test('number, position, height and class stay on one line', async ({ page }) => 
   }
   expect(wrapped).toEqual([])
 })
+
+test('the lineup builder fits, full and empty, with large text too', async ({ page }) => {
+  await page.goto('/#/lineups')
+  await expect(page.locator('.half-court .spot')).toHaveCount(6)
+  await everySize(page, 'lineups, empty')
+  await page.getByRole('button', { name: '6-2' }).click()
+  await page.getByRole('button', { name: 'Balanced', exact: true }).click()
+  await everySize(page, 'lineups, 6-2')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: /^Libero/ }).first().click()
+  await everySize(page, 'choose a player', DIALOG_SIZES)
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Who can play' }).click()
+  await everySize(page, 'who can play', DIALOG_SIZES)
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  await everySize(page, 'lineups, text doubled', [[320, 800], [390, 844], [750, 900]])
+})

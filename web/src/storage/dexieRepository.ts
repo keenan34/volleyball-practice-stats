@@ -2,10 +2,13 @@ import Dexie, { type EntityTable } from 'dexie'
 import { isGrade, isServeType } from '../scoring/scoring'
 import { DETAIL_LENGTH, isDetail } from '../roster/details'
 import { isPhoto } from '../roster/photo'
+import { isLineup } from './lineupRules'
 import { settingsProblem } from './settings'
 import {
   StaleRevisionError,
   ValidationError,
+  type Availability,
+  type AvailabilityStatus,
   type BackupData,
   type Change,
   type Drill,
@@ -27,6 +30,7 @@ import {
   type Reception,
   type ReportSettings,
   type RestoreResult,
+  type SavedLineup,
   type Team,
 } from './types'
 
@@ -50,6 +54,8 @@ export interface BaseEntry {
   data: unknown
 }
 
+/** Saved lineups and who can play, in one shared document. */
+export const LINEUPS_KEY = 'lineups'
 export const practiceKey = (practiceId: string): string => `practice-${practiceId}`
 
 export class PracticeDatabase extends Dexie {
@@ -63,6 +69,8 @@ export class PracticeDatabase extends Dexie {
   historicalReps!: EntityTable<HistoricalRep, 'id'>
   historicalCounts!: EntityTable<HistoricalCount, 'id'>
   historicalStats!: EntityTable<HistoricalStat, 'id'>
+  lineups!: EntityTable<SavedLineup, 'id'>
+  availability!: EntityTable<Availability, 'id'>
   outbox!: EntityTable<OutboxEntry, 'key'>
   bases!: EntityTable<BaseEntry, 'key'>
 
@@ -87,6 +95,8 @@ export class PracticeDatabase extends Dexie {
       const base = (await tx.table('bases').get('history')) as { data?: { stats?: HistoricalStat[] } } | undefined
       if (base?.data?.stats) await tx.table('historicalStats').bulkAdd(base.data.stats)
     })
+    // Adds saved lineups and who can play.
+    this.version(5).stores({ lineups: 'id', availability: 'id' })
   }
 }
 
@@ -464,6 +474,42 @@ export class DexiePracticeRepository implements PracticeRepository {
     })
   }
 
+  async listLineups(): Promise<SavedLineup[]> {
+    return (await this.db.lineups.toArray()).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  async saveLineup(input: Omit<SavedLineup, 'updatedAt'>): Promise<SavedLineup> {
+    const lineup: SavedLineup = { ...input, name: input.name.trim(), updatedAt: new Date().toISOString() }
+    if (!lineup.name) throw new ValidationError('Name this lineup.')
+    if (!isLineup(lineup)) throw new ValidationError('That lineup cannot be saved.')
+    await this.db.transaction('rw', this.db.lineups, this.db.outbox, async () => {
+      await this.db.lineups.put(lineup)
+      await this.touch(LINEUPS_KEY)
+    })
+    return lineup
+  }
+
+  async deleteLineup(id: string): Promise<void> {
+    await this.db.transaction('rw', this.db.lineups, this.db.outbox, async () => {
+      await this.db.lineups.delete(id)
+      await this.touch(LINEUPS_KEY)
+    })
+  }
+
+  listAvailability(): Promise<Availability[]> {
+    return this.db.availability.toArray()
+  }
+
+  async setAvailability(playerId: string, status: AvailabilityStatus | null): Promise<void> {
+    const { availability, players } = this.db
+    await this.db.transaction('rw', availability, players, this.db.outbox, async () => {
+      if (!(await players.get(playerId))) throw new ValidationError('That player no longer exists.')
+      if (status === null) await availability.delete(playerId)
+      else await availability.put({ id: playerId, status, since: new Date().toISOString() })
+      await this.touch(LINEUPS_KEY)
+    })
+  }
+
   async exportData(): Promise<BackupData> {
     const { teams, players, practices, drills, receptions, changes } = this.db
     return this.db.transaction('r', this.db.tables, async () => ({
@@ -477,6 +523,8 @@ export class DexiePracticeRepository implements PracticeRepository {
       historicalReps: await this.db.historicalReps.toArray(),
       historicalCounts: await this.db.historicalCounts.toArray(),
       historicalStats: await this.db.historicalStats.toArray(),
+      lineups: await this.db.lineups.toArray(),
+      availability: await this.db.availability.toArray(),
     }))
   }
 
@@ -516,6 +564,13 @@ export class DexiePracticeRepository implements PracticeRepository {
         await this.db.historicalStats.bulkAdd(data.historicalStats)
       }
       for (const p of missing) await this.touch(practiceKey(p.id))
+      const [savedLineups, statuses] = [await this.db.lineups.toCollection().primaryKeys(), await this.db.availability.toCollection().primaryKeys()]
+      const newLineups = data.lineups.filter((l) => !savedLineups.includes(l.id))
+      // On a team, who can play today comes from the team, never from an old backup.
+      const newStatuses = this.team ? [] : data.availability.filter((a) => !statuses.includes(a.id))
+      await this.db.lineups.bulkAdd(newLineups)
+      await this.db.availability.bulkAdd(newStatuses)
+      if (newLineups.length + newStatuses.length > 0) await this.touch(LINEUPS_KEY)
       if (data.players.some((x) => !known.has(x.id))) await this.touch('roster')
       if (data.importBatches.length > 0) await this.touch('history')
       return { added: missing.length, kept: data.practices.length - missing.length }

@@ -42,8 +42,9 @@ function LiveLoader({ repository, practiceId, drillId, showLog }: Props) {
     const reps = bundle.receptions.filter((r) => r.drillId === drill.id)
     // Anyone on the roster can come in, and anyone already in this drill stays listed.
     const people = new Map<string, Person>(drill.lineup.map((e) => [e.playerId, { id: e.playerId, name: e.label, jersey: e.jersey }]))
+    const status = new Map((await repository.listAvailability()).map((a) => [a.id, a.status]))
     for (const p of await repository.listPlayers()) {
-      if (p.active || people.has(p.id)) people.set(p.id, { id: p.id, name: p.displayName, jersey: p.jersey, photo: p.photo })
+      if (p.active || people.has(p.id)) people.set(p.id, { id: p.id, name: p.displayName, jersey: p.jersey, photo: p.photo, status: status.get(p.id) })
     }
     const number = (p: Person) => Number(p.jersey || 999)
     return { drill, people: [...people.values()].sort((a, b) => number(a) - number(b)), recorder: new DrillRecorder(repository, drill, reps) }

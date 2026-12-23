@@ -94,6 +94,31 @@ describe('saving', () => {
   })
 })
 
+describe('lineups', () => {
+  const PLANS = 'teams/lfc/plans'
+  const plan = (email: string, over: object = {}, key = 'lineups') =>
+    setDoc(doc(as(email), PLANS, key), { version: 1, updatedAt: serverTimestamp(), updatedBy: email, deleted: false, data: { lineups: [], availability: [] }, ...over })
+  it('lets every coach read and save them, but still not the roster', async () => {
+    await assertSucceeds(plan(COACH))
+    await assertSucceeds(plan(ADMIN, { version: 2 }))
+    await assertSucceeds(getDocs(collection(as(COACH), PLANS)))
+    await assertFails(save(COACH, 'roster', { version: 2 }))
+  })
+  it('refuses outsiders, stale saves, other documents and deletion', async () => {
+    await assertFails(plan(OTHER))
+    await assertFails(getDocs(collection(as(OTHER), PLANS)))
+    await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), PLANS)))
+    await assertFails(plan(COACH, {}, 'other'))
+    await assertFails(plan(COACH, { updatedBy: ADMIN }))
+    await assertFails(plan(COACH, { deleted: true, data: null }))
+    await assertFails(plan(COACH, { data: { lineups: [], availability: [], notes: 'x' } }))
+    await assertSucceeds(plan(COACH))
+    await assertFails(plan(COACH))
+    await assertFails(plan(COACH, { version: 3 }))
+    await assertFails(deleteDoc(doc(as(ADMIN), PLANS, 'lineups')))
+  })
+})
+
 describe('people', () => {
   it('lets admins add, change and remove others', async () => {
     await assertSucceeds(person(ADMIN, OTHER))
