@@ -116,6 +116,25 @@ describe('sync', () => {
     expect(await grades(b, id)).toEqual([3, 1, 0])
     expect((await a.repo.getPractice(id))!.receptions.map((r) => r.sequence)).toEqual([1, 2, 3])
   })
+  it('keeps passers added on both devices, with their reps', async () => {
+    const late = await Promise.all([a, b].map((d, i) => d.repo.addPlayer({ displayName: `Late ${i}`, jersey: String(i) })))
+    for (const [i, d] of [a, b].entries()) {
+      const drill = (await d.repo.getPractice(id))!.drills[0]!
+      await d.repo.apply({
+        kind: 'set-lineup', operationId: crypto.randomUUID(), at: at(), drillId: drill.id,
+        lineup: [...drill.lineup, { playerId: late[i]!.id, label: 'Late', jersey: '', active: true }],
+      })
+      await d.repo.apply({ kind: 'create', operationId: crypto.randomUUID(), at: at(), reception: { id: crypto.randomUUID(), drillId: drill.id, playerId: late[i]!.id, serveType: 'float', grade: 1, sequence: 2, capturedAt: at(), revision: 1, voidedAt: null } })
+    }
+    await a.sync()
+    await b.sync()
+    await a.sync()
+    for (const d of [a, b]) {
+      const p = (await d.repo.getPractice(id))!
+      expect(p.drills[0]!.lineup.map((e) => e.playerId)).toEqual(expect.arrayContaining(late.map((x) => x.id)))
+      expect(p.receptions).toHaveLength(3)
+    }
+  })
   it('takes the later of two edits to one rep, and logs both', async () => {
     const [r] = (await a.repo.getPractice(id))!.receptions
     await correct(a, r!.id, 1, 0)

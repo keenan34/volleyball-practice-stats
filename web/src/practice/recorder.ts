@@ -1,9 +1,10 @@
 import type { Grade, ServeType } from '../scoring/scoring'
-import type { Correction, Drill, Operation, PracticeRepository, Reception } from '../storage/types'
+import type { Correction, Drill, LineupEntry, Operation, PracticeRepository, Reception } from '../storage/types'
 
 export interface RecorderState {
   reps: readonly Reception[]
   serveType: ServeType
+  lineup: readonly LineupEntry[]
   /** Changes not yet confirmed by device storage. */
   unsaved: number
   error: string | null
@@ -37,6 +38,7 @@ export class DrillRecorder {
     this.state = {
       reps,
       serveType: drill.selectedServeType,
+      lineup: drill.lineup,
       unsaved: 0,
       error: null,
       lastEntry: latestActive(reps),
@@ -147,6 +149,19 @@ export class DrillRecorder {
         serveType,
       },
       { serveType },
+    )
+  }
+
+  /** Adds a passer, or takes one out or back in. Someone taken out keeps their reps. */
+  togglePasser(player: { id: string; name: string; jersey: string }): Promise<void> {
+    const now = this.state.lineup
+    const lineup = now.some((e) => e.playerId === player.id)
+      ? now.map((e) => (e.playerId === player.id ? { ...e, active: !e.active } : e))
+      : [...now, { playerId: player.id, label: player.name, jersey: player.jersey, active: true }]
+    if (!lineup.some((e) => e.active)) return Promise.resolve()
+    return this.enqueue(
+      { kind: 'set-lineup', operationId: crypto.randomUUID(), at: new Date().toISOString(), drillId: this.drill.id, lineup },
+      { lineup },
     )
   }
 

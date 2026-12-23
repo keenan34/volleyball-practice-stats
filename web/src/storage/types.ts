@@ -113,6 +113,8 @@ export type Operation =
       patch: Correction
     }
   | { kind: 'set-serve'; operationId: string; at: string; drillId: string; serveType: ServeType }
+  /** Passers who come out stay listed as inactive, so their reps always have an owner. */
+  | { kind: 'set-lineup'; operationId: string; at: string; drillId: string; lineup: LineupEntry[] }
 
 export interface PracticeBundle {
   practice: Practice

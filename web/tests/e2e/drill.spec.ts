@@ -1,8 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
-const tap = (page: Page, player: string, grade: number) =>
-  page.getByRole('button', { name: `${player} grade ${grade}`, exact: true }).click()
+let last = ''
+const tap = async (page: Page, player: string, grade: number) => {
+  const name = `${player} grade ${grade}`
+  if (name === last) await page.waitForTimeout(320) // An instant repeat counts as a bounced finger.
+  last = name
+  await page.getByRole('button', { name, exact: true }).click()
+}
 const saved = (page: Page) => expect(page.getByTestId('save-state')).toHaveText('Saved on this device')
 const serve = (page: Page, name: string) => page.getByRole('group', { name: 'Serve type' }).getByRole('button', { name }).click()
 
@@ -30,7 +35,7 @@ test('records, undoes, survives reload, finishes and exports', async ({ page }) 
   await tap(page, 'Passer 12', 1)
   await expect(page.getByTestId('last-entry')).toHaveText('Passer 12 / Topspin / 1')
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.getByTestId('last-entry')).toHaveText('Passer 08 / Topspin / 2')
+  await expect(page.getByTestId('last-entry')).toHaveText('Removed Passer 12 / Topspin / 1')
   await saved(page)
 
   await page.reload()
@@ -227,4 +232,42 @@ test('reopens offline with saved reps @offline', async ({ page, context }) => {
   await saved(page)
   await page.getByRole('button', { name: 'Review' }).click()
   await expect(page.getByTestId('team-total')).toContainText('8')
+})
+
+test('counts a bounced tap once, and Put back restores an undone rep', async ({ page }) => {
+  await start(page)
+  const three = page.getByRole('button', { name: 'Passer 08 grade 3', exact: true })
+  const heading = page.getByRole('heading', { level: 1 })
+  await three.evaluate((b: HTMLElement) => { b.click(); b.click() })
+  await expect(heading).toContainText('1 rep')
+  await page.getByRole('button', { name: 'Passer 08 grade 2', exact: true }).click() // A different grade always counts.
+  await expect(heading).toContainText('2 reps')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByTestId('last-entry')).toHaveText('Removed Passer 08 / Float / 2')
+  await expect(heading).toContainText('1 rep')
+  await page.getByRole('button', { name: 'Put back' }).click()
+  await expect(page.getByTestId('last-entry')).toHaveText('Passer 08 / Float / 2')
+  await expect(heading).toContainText('2 reps')
+})
+
+test('changes passers mid-drill without losing reps, and starts the next practice with them', async ({ page }) => {
+  await start(page)
+  await tap(page, 'Passer 08', 3)
+  await page.getByRole('button', { name: 'Change passers' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Change passers' })
+  await sheet.getByRole('button', { name: 'Passer 08' }).click()
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(page.locator('.passer')).toHaveCount(2)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('1 rep')
+  await saved(page)
+  await page.reload()
+  await expect(page.locator('.passer')).toHaveCount(2)
+  await tap(page, 'Passer 12', 2)
+  await page.getByRole('button', { name: 'Review' }).click()
+  await expect(page.getByTestId('team-total').first()).toContainText('2.50')
+  await page.getByRole('button', { name: 'Finish practice' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
+  await page.goto('/#/new')
+  await expect(page.getByRole('list', { name: 'Lineup' }).getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByText('These are the passers from your last practice.')).toBeVisible()
 })

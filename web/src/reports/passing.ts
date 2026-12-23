@@ -53,7 +53,7 @@ export function buildSessions(
       title: drills.map((d) => d.name).join(', '), passers: new Map(), counts: new Map(),
     }
     // The current roster name wins, so one player never appears under two names.
-    for (const d of drills) for (const e of d.lineup) s.passers.set(e.playerId, current.get(e.playerId) ?? e)
+    for (const d of drills) for (const e of d.lineup) if (e.active || receptions.some((r) => r.drillId === d.id && r.playerId === e.playerId)) s.passers.set(e.playerId, current.get(e.playerId) ?? e)
     for (const playerId of s.passers.keys()) {
       for (const serve of SERVE_TYPES) {
         s.counts.set(

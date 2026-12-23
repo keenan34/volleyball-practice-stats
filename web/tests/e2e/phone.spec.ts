@@ -35,8 +35,8 @@ test('every screen fits a phone', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('Imported')
 
   await page.goto('/#/new')
-  await page.getByRole('button', { name: 'Remove Jordan Pike' }).click()
-  await page.getByRole('button', { name: 'Add Jordan Pike' }).click()
+  await page.getByRole('button', { name: 'Jordan Pike', exact: true }).click()
+  await page.getByRole('button', { name: 'Jordan Pike', exact: true }).click()
   await fits(page, 'new practice')
   await page.getByRole('button', { name: 'Float' }).click()
   await page.getByRole('button', { name: 'Start recording' }).click()

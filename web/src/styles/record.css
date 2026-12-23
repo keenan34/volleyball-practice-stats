@@ -30,10 +30,12 @@
 
 .live-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .grid { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); }
-.passer { flex: 1 0 48px; max-height: 104px; display: grid; gap: 8px; align-items: stretch; grid-template-columns: auto minmax(6.5rem, 1.2fr) repeat(4, minmax(56px, 1fr)); }
+/* The name cell never sets the height, so every row and its buttons match. */
+.passer { flex: 1 0 max(48px, 2.9rem); max-height: 104px; display: grid; gap: 8px; align-items: stretch; grid-template-columns: auto minmax(6.5rem, 1.2fr) repeat(4, minmax(56px, 1fr)); }
 .passer .jersey { height: 100%; width: 68px; border-radius: 8px; font-size: 1.75rem; background: var(--on); color: var(--field); }
-.passer-name { display: flex; flex-direction: column; justify-content: center; min-width: 0; line-height: 1.25; padding-left: 4px; }
-.passer-name strong { font-weight: 650; overflow-wrap: anywhere; line-height: 1.15; }
+.passer-name { display: flex; flex-direction: column; justify-content: center; min-width: 0; line-height: 1.25; padding-left: 4px; container-type: size; overflow: hidden; }
+.passer-name strong { font-weight: 650; overflow-wrap: anywhere; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+@container (min-height: 5.2rem) { .passer-name strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; } }
 .passer-name span { color: var(--soft); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
 .surname { display: none; }
 .live .grade { position: relative; height: 100%; padding: 0; background: var(--tile); color: var(--on); overflow: hidden; }
@@ -43,10 +45,13 @@
 .live .grade.latest { box-shadow: inset 0 0 0 3px var(--mark-line); }
 .live .grade:active { background: var(--press); color: var(--press-ink); }
 
+.live .change { flex: none; background: none; color: var(--soft); font-weight: 600; border: 1px solid var(--soft); }
+
 .strip { display: flex; align-items: center; gap: 1rem; background: var(--tile); padding: 8px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
 .last { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; }
 .save-state { flex: 1; color: var(--soft); font-size: 0.86rem; }
 .live .strip button { background: var(--on); color: var(--field); min-width: 120px; min-height: 52px; font-size: 1rem; }
+.live .strip .back { background: none; color: var(--on); border: 1px solid var(--on); }
 .strip.failed { background: var(--red); color: #fff; }
 .topspin .strip.failed { background: #fff; color: var(--red-deep); }
 .strip.failed .save-state { color: inherit; font-weight: 700; }
@@ -87,10 +92,12 @@
   .grid { gap: 5px; padding: 6px 8px; }
   .passer { flex-basis: 58px; grid-template-columns: 80px repeat(4, minmax(0, 1fr)); gap: 5px; }
   .passer .jersey { grid-area: 1 / 1; width: 100%; height: 100%; align-items: start; padding-top: 4px; font-size: 1.1rem; line-height: 1; }
-  .passer-name { grid-area: 1 / 1; display: block; align-self: end; z-index: 1; padding: 0 3px 4px; text-align: center; pointer-events: none; }
+  .passer-name { grid-area: 1 / 1; display: block; container-type: normal; align-self: end; z-index: 1; padding: 0 3px 4px; text-align: center; pointer-events: none; }
   .passer-name > :not(.surname) { display: none; }
   .surname { display: block; color: var(--field); font-size: 0.7rem; font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; overflow-wrap: anywhere; }
   .surname.tiny { font-size: 0.6rem; line-height: 1; }
+  .strip.undone .save-state { display: none; } /* Room for Put back. */
+  .strip.undone .last { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.85rem; line-height: 1.2; }
   .save-state { font-size: 0.78rem; line-height: 1.25; }
   .last { font-size: 0.95rem; }
 }

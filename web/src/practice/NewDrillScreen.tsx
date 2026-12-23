@@ -7,6 +7,7 @@ import { AddPlayerForm } from '../roster/AddPlayerForm'
 import type { ServeType } from '../scoring/scoring'
 import type { Player, PracticeRepository, Team } from '../storage/types'
 import { localDate } from './localDate'
+import { PasserPicker } from './PasserPicker'
 import { ServeSwitch } from './ServeSwitch'
 
 /** Starts a practice, or adds a drill to the practice given. */
@@ -23,13 +24,19 @@ export function NewDrillScreen({
   const load = useCallback(async () => {
     const number = (p: Player) => Number(p.jersey || 999)
     const players = (await repository.listPlayers()).filter((p) => p.active).sort((a, b) => number(a) - number(b))
-    if (!practiceId) return { players, usual: players.map((p) => p.id) }
+    if (!practiceId) {
+      const newest = (await repository.listPractices()).find((p) => p.activeReps > 0)
+      const last = newest && (await repository.getPractice(newest.practice.id))
+      const passed = new Set(last?.receptions.filter((r) => r.voidedAt === null).map((r) => r.playerId))
+      const usual = players.filter((p) => passed.has(p.id)).map((p) => p.id)
+      return { players, usual: usual.length > 0 ? usual : players.map((p) => p.id), fromLast: usual.length > 0 }
+    }
     const practice = await repository.getPractice(practiceId)
     if (!practice) return null
     // Start from the previous drill's lineup, which is usually still on court.
     const active = new Set(players.map((p) => p.id))
-    const last = practice.drills.at(-1)?.lineup.map((e) => e.playerId) ?? []
-    return { players, usual: last.filter((id) => active.has(id)) }
+    const last = practice.drills.at(-1)?.lineup.filter((e) => e.active).map((e) => e.playerId) ?? []
+    return { players, usual: last.filter((id) => active.has(id)), fromLast: false }
   }, [repository, practiceId])
   const { data, error: loadError, reload } = useLoad(load)
   if (data === null || loadError) return <Missing error={loadError} />
@@ -37,7 +44,6 @@ export function NewDrillScreen({
   const players = data?.players ?? []
   const lineup = chosen ?? data?.usual ?? []
   const byId = new Map(players.map((p) => [p.id, p]))
-  const bench = players.filter((p) => !lineup.includes(p.id))
   const move = (index: number, by: number) => {
     const next = [...lineup]
     const [id] = next.splice(index, 1)
@@ -83,7 +89,14 @@ export function NewDrillScreen({
         </form>
         <section className="panel card">
           <h2>Passers</h2>
-          <p className="quiet">They appear in this order during the drill.</p>
+          <p className="quiet">{data?.fromLast ? 'These are the passers from your last practice. ' : ''}Tap to add or take out.</p>
+          <PasserPicker people={players.map((p) => ({ id: p.id, name: p.displayName, jersey: p.jersey, photo: p.photo }))} chosen={new Set(lineup)}
+            onToggle={(id) => setChosen(lineup.includes(id) ? lineup.filter((x) => x !== id) : [...lineup, id])} />
+          <div className="actions pick-all">
+            <button onClick={() => setChosen(players.map((p) => p.id))} disabled={lineup.length === players.length}>Everyone</button>
+            <button onClick={() => setChosen([])} disabled={lineup.length === 0}>Clear</button>
+          </div>
+          <h3>Order on screen</h3>
           {data && lineup.length === 0 && <p>No passers chosen.</p>}
           <ol className="lineup" aria-label="Lineup">
             {lineup.map((id, i) => {
@@ -95,19 +108,10 @@ export function NewDrillScreen({
                   <strong>{name}</strong>
                   <button aria-label={`Move ${name} up`} disabled={i === 0} className="square" onClick={() => move(i, -1)}><Icon name="up" /></button>
                   <button aria-label={`Move ${name} down`} disabled={i === lineup.length - 1} className="square" onClick={() => move(i, 1)}><Icon name="down" /></button>
-                  <button aria-label={`Remove ${name}`} className="square" title={`Remove ${name}`} onClick={() => setChosen(lineup.filter((x) => x !== id))}><Icon name="close" /></button>
                 </li>
               )
             })}
           </ol>
-          {bench.length > 0 && (
-            <div className="bench">
-              <h3>Not in this drill</h3>
-              {bench.map((p) => (
-                <button key={p.id} onClick={() => setChosen([...lineup, p.id])}><Icon name="plus" size={15} />Add {p.displayName}</button>
-              ))}
-            </div>
-          )}
           <h3>New player</h3>
           {canManage ? <AddPlayerForm repository={repository} onAdded={added} /> : <p>Someone missing? Ask an admin to add them to the roster.</p>}
         </section>

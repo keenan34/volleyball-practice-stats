@@ -72,8 +72,13 @@ legend { padding: 0 0 0.4rem; font-weight: 700; }
 .lineup li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-top: 1px solid var(--row-line); }
 .lineup strong { flex: 1; min-width: 0; padding-left: 0.4rem; font-weight: 600; overflow-wrap: anywhere; }
 .lineup button { width: 44px; min-height: 44px; }
-.bench { display: flex; flex-wrap: wrap; gap: 8px; }
-.bench h3 { width: 100%; }
+.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr)); gap: 8px; }
+.picker button { justify-content: flex-start; gap: 0.6rem; min-height: 54px; padding: 6px 10px; text-align: left; }
+.picker button > span:not(.face) { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.picker button:disabled { opacity: 1; }
+.picker [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.picker [aria-pressed='true'] .face.plate { background: #fff; color: var(--ink); }
+.pick-all { margin-top: 8px; }
 
 .sign-in { min-height: 100dvh; display: grid; grid-template-columns: 1.1fr 1fr; background: var(--nav); color: #fff; }
 .sign-in h1 { align-self: end; padding: clamp(1.5rem, 5vw, 4rem); font: 900 clamp(4rem, 12vw, 9rem)/0.88 var(--wordmark); letter-spacing: -0.01em; }

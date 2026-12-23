@@ -5,9 +5,12 @@ import { expect, test, type Page } from '@playwright/test'
 async function practice(page: Page, date: string, reps: [string, 'Float' | 'Topspin', number][]) {
   await page.goto('/#/new')
   await page.getByLabel('Date').fill(date)
+  await expect(page.getByRole('list', { name: 'Lineup' }).getByRole('listitem').first()).toBeVisible()
+  if (await page.getByRole('button', { name: 'Everyone' }).isEnabled()) await page.getByRole('button', { name: 'Everyone' }).click()
   await page.getByRole('button', { name: 'Float' }).click()
   await page.getByRole('button', { name: 'Start recording' }).click()
-  for (const [player, serve, grade] of reps) {
+  for (const [i, [player, serve, grade]] of reps.entries()) {
+    if (i > 0 && reps[i - 1]!.join() === [player, serve, grade].join()) await page.waitForTimeout(320) // An instant repeat counts as a bounced finger.
     await page.getByRole('group', { name: 'Serve type' }).getByRole('button', { name: serve }).click()
     await page.getByRole('button', { name: `${player} grade ${grade}`, exact: true }).click()
   }
