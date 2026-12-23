@@ -62,11 +62,11 @@ dialog::backdrop { background: rgb(8 8 10 / 58%); }
 .guide dt { font-weight: 700; }
 
 /* Small tablets: drop the menu pictures so the words and New practice fit on one line. */
-@media (max-width: 56em) { .main-nav svg { display: none; } }
+@media (max-width: 56em) { .main-nav { margin-left: 8px; gap: 14px; } .main-nav svg { display: none; } }
 @media (max-width: 46.875em) {
   .bar-in { flex-wrap: wrap; min-height: 0; padding-top: 6px; gap: 0 6px; }
   .main-nav { order: 3; width: 100%; margin: 0; flex-wrap: wrap; gap: 0; }
-  .main-nav a { flex: 1 1 28%; }
+  .main-nav a { flex: 1 1 22%; }
   .bar-end { flex-wrap: wrap; justify-content: flex-end; }
   .main-nav svg, .app-bar .help { display: none; }
   .titlebar { padding-top: 16px; }

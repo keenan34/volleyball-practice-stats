@@ -23,7 +23,7 @@ export function season(photos: string[] = []): BackupData {
   const skill = (i: number, serve: ServeType) => 0.35 + ((i * 7) % 13) / 24 + (serve === 'float' ? 0.12 : 0)
   const data: BackupData = {
     teams: [{ id: TEAM, name: 'Example team', timeZone: 'America/Chicago', settings: { targets: { float: { low: 1.775, strong: 2.15 }, topspin: { low: 1.67, strong: 2 } }, minReps: 20 } }],
-    players, practices: [], drills: [], receptions: [], changes: [], historicalReps: [], historicalCounts: [], historicalStats: [],
+    players, practices: [], drills: [], receptions: [], changes: [], historicalReps: [], historicalCounts: [], historicalStats: [], lineups: [], availability: [],
     importBatches: [{ id: 'season-batch', fileName: 'example.xlsx', importedAt: at('2026-09-01') }],
   }
   for (let n = 0; n < 12; n++) {

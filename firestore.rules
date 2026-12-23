@@ -64,6 +64,25 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Saved lineups and who can play. Coaches share this one, so it is separate from the roster.
+    match /teams/lfc/plans/{key} {
+      function valid() {
+        let d = request.resource.data;
+        return key == 'lineups'
+          && d.keys().hasOnly(['version', 'updatedAt', 'updatedBy', 'deleted', 'data'])
+          && d.updatedAt == request.time
+          && d.updatedBy == email()
+          && d.deleted == false
+          && d.data.keys().hasOnly(['lineups', 'availability'])
+          && d.data.lineups is list
+          && d.data.availability is list;
+      }
+      allow read: if isStaff();
+      allow create: if isStaff() && valid() && request.resource.data.version == 1;
+      allow update: if isStaff() && valid() && request.resource.data.version == resource.data.version + 1;
+      allow delete: if false;
+    }
+
     match /{path=**} {
       allow read, write: if false;
     }

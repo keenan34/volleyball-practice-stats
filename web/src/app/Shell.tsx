@@ -22,11 +22,11 @@ function syncText({ sync, pending }: TeamSession): string {
 }
 
 const SECTION: Partial<Record<Route['screen'], string>> = {
-  reports: 'analytics', practices: 'practices', new: 'practices', 'new-drill': 'practices', review: 'practices', roster: 'roster',
+  reports: 'analytics', practices: 'practices', new: 'practices', 'new-drill': 'practices', review: 'practices', roster: 'roster', lineups: 'lineups',
 }
 const LINKS = [
   { id: 'analytics', label: 'Analytics', href: '#/', icon: 'chart' }, { id: 'practices', label: 'Practices', href: '#/practices', icon: 'calendar' },
-  { id: 'roster', label: 'Roster', href: '#/roster', icon: 'team' },
+  { id: 'lineups', label: 'Lineups', href: '#/lineups', icon: 'court' }, { id: 'roster', label: 'Roster', href: '#/roster', icon: 'team' },
 ] as const
 
 /** The bar on every screen except recording, with anything the coach must know right now. */

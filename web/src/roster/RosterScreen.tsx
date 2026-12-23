@@ -3,6 +3,7 @@ import { message, useLoad } from '../app/hooks'
 import { Icon } from '../app/Icon'
 import { Face, Page, Sheet } from '../app/ui'
 import { TEAM_DATA_EVENT, useTeam } from '../cloud/session'
+import { AvailabilitySheet, StatusTag } from '../lineups/AvailabilitySheet'
 import type { Player, PlayerPatch, PracticeRepository } from '../storage/types'
 import { about, DETAIL_LENGTH } from './details'
 import { AddPlayerForm } from './AddPlayerForm'
@@ -67,27 +68,31 @@ const number = (p: Player) => Number(p.jersey || 999)
 /** Everyone can see the roster. Only admins can change it. */
 export function RosterScreen({ repository }: { repository: PracticeRepository }) {
   const { canManage } = useTeam()
-  const { data, error, reload } = useLoad(useCallback(() => repository.listPlayers(), [repository]))
+  const { data, error, reload } = useLoad(useCallback(async () => {
+    const [list, availability] = await Promise.all([repository.listPlayers(), repository.listAvailability()])
+    return { list, availability }
+  }, [repository]))
   const [editing, setEditing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [marking, setMarking] = useState(false)
   useEffect(() => {
     addEventListener(TEAM_DATA_EVENT, reload)
     return () => removeEventListener(TEAM_DATA_EVENT, reload)
   }, [reload])
-  const players = [...(data ?? [])].sort((a, b) => Number(b.active) - Number(a.active) || number(a) - number(b) || a.displayName.localeCompare(b.displayName))
+  const players = [...(data?.list ?? [])].sort((a, b) => Number(b.active) - Number(a.active) || number(a) - number(b) || a.displayName.localeCompare(b.displayName))
   const player = players.find((p) => p.id === editing)
   return (
     <Page title="Roster" narrow sub={data && `${players.filter((p) => p.active).length} active`}
-      actions={canManage && <button className="dark" onClick={() => setAdding(true)}><Icon name="plus" />Add players</button>}>
+      actions={<><button onClick={() => setMarking(true)}>Who can play</button>{canManage && <button className="dark" onClick={() => setAdding(true)}><Icon name="plus" />Add players</button>}</>}>
       {error && <p className="alert" role="alert">{error}</p>}
       <section className="panel listing" aria-label="Roster">
-        {data?.length === 0 && <div className="empty"><h3>No players yet</h3><p>{canManage ? 'Add one player, or paste the whole roster.' : 'An admin can add the roster.'}</p></div>}
+        {data?.list.length === 0 && <div className="empty"><h3>No players yet</h3><p>{canManage ? 'Add one player, or paste the whole roster.' : 'An admin can add the roster.'}</p></div>}
         <ul className="players">
           {players.map((p) => (
             <li key={p.id} className={p.active ? '' : 'inactive'}>
               <a className="who" href={`#/reports/${p.id}`}>
                 <Face photo={p.photo} number={p.jersey} label={p.displayName} />
-                <span><b>{p.displayName}</b><small>{about(p, 'No number')}</small></span>
+                <span><b>{p.displayName} <StatusTag status={data?.availability.find((a) => a.id === p.id)?.status} /></b><small>{about(p, 'No number')}</small></span>
               </a>
               {canManage && <button aria-label={`Edit ${p.displayName}`} onClick={() => setEditing(p.id)}><Icon name="edit" size={16} />Edit</button>}
             </li>
@@ -95,6 +100,7 @@ export function RosterScreen({ repository }: { repository: PracticeRepository })
         </ul>
       </section>
       {player && <EditPlayer key={player.id} player={player} repository={repository} onSaved={reload} onClose={() => setEditing(null)} />}
+      {marking && data && <AvailabilitySheet repository={repository} players={players.filter((p) => p.active)} availability={data.availability} onSaved={reload} onClose={() => setMarking(false)} />}
       {adding && (
         <Sheet title="Add players" onClose={() => setAdding(false)}>
           <h3>One player</h3>

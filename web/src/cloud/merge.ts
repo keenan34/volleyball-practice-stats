@@ -1,5 +1,5 @@
 import type { Change, Drill, Reception } from '../storage/types'
-import type { HistoryData, PracticeData, RosterData } from './types'
+import type { HistoryData, LineupData, PracticeData, RosterData } from './types'
 
 /** Field order does not matter: the server returns fields in its own order. */
 export function same(a: unknown, b: unknown): boolean {
@@ -71,6 +71,12 @@ export function mergePractice(base: PracticeData | null, mine: PracticeData, the
 export const mergeRoster = (base: RosterData | null, mine: RosterData, theirs: RosterData): RosterData => ({
   team: pick(base?.team, mine.team, theirs.team, (m) => m)!,
   players: rows(base?.players, mine.players, theirs.players),
+})
+
+/** Two coaches can work on different lineups or players at once. For the same one, the later edit wins. */
+export const mergeLineups = (base: LineupData | null, mine: LineupData, theirs: LineupData): LineupData => ({
+  lineups: rows(base?.lineups, mine.lineups, theirs.lineups, (m, t) => (m.updatedAt >= t.updatedAt ? m : t)),
+  availability: rows(base?.availability, mine.availability, theirs.availability, (m, t) => (m.since >= t.since ? m : t)),
 })
 
 /** An import is replaced whole, so the two are never mixed and counted twice. */

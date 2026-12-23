@@ -1,4 +1,5 @@
 import type { ServeType } from '../scoring/scoring'
+import type { Availability, AvailabilityStatus } from '../storage/types'
 import { buildBoard, isPassing, SKILLS, type Board, type BoardData, type Entry, type Skill } from './board'
 import { isAllPractices, passerRows, scoreSessions, type PasserRow, type ReportFilter, type Session } from './passing'
 import { statRows, type StatRow, type StatView } from './stats'
@@ -19,6 +20,8 @@ export interface PlayerView {
   jersey: string
   photo?: string
   active: boolean
+  /** Set when marked out or limited. It never changes a rank. */
+  status?: AvailabilityStatus
   position?: string
   height?: string
   year?: string
@@ -52,7 +55,7 @@ const perSkill = <T>(make: (skill: Skill) => T): Record<Skill, T> =>
   Object.fromEntries(SKILLS.map(({ skill }) => [skill, make(skill)])) as Record<Skill, T>
 
 /** Everything the table, phone list, player panel and comparison show, so they can never disagree. */
-export function buildReport(data: BoardData, filter: ReportFilter): ReportModel {
+export function buildReport(data: BoardData & { availability?: readonly Availability[] }, filter: ReportFilter): ReportModel {
   const hasTotals = isAllPractices(filter)
   const { chosen, players } = data
   const history = hasTotals ? data.history : null
@@ -74,7 +77,7 @@ export function buildReport(data: BoardData, filter: ReportFilter): ReportModel 
     const stats = { attacking: stat('attacking'), serving: stat('serving'), 'short-court': stat('short-court') }
     const passing = passers.get(id) ?? null
     return {
-      id, name: player?.displayName ?? who.label, jersey: player?.jersey ?? who.jersey, photo: player?.photo, active: player?.active ?? false,
+      id, name: player?.displayName ?? who.label, jersey: player?.jersey ?? who.jersey, photo: player?.photo, active: player?.active ?? false, status: data.availability?.find((a) => a.id === id)?.status,
       position: player?.position, height: player?.height, year: player?.year,
       passing, stats, reps: passing ? passing.float.reps + passing.topspin.reps : 0,
       practices: chosen.filter((s) => s.localDate !== null && scoreBoth(s, id) > 0).length,

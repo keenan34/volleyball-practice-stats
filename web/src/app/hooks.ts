@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { move } from './motion'
 
 export type Route =
-  | { screen: 'practices' | 'roster' | 'new' | 'backup' | 'import' | 'team' | 'bring' }
+  | { screen: 'practices' | 'roster' | 'lineups' | 'new' | 'backup' | 'import' | 'team' | 'bring' }
   | { screen: 'review' | 'new-drill'; practiceId: string }
   | { screen: 'reports'; playerId: string | null; query: string }
   | { screen: 'live'; practiceId: string; drillId: string | null; showLog: boolean }
@@ -14,7 +14,7 @@ function parse(hash: string): Route {
   const [, first, practiceId, view, drillId, panel] = path.split('/')
   // #/reports or #/reports/:playerId, with the filters after a question mark.
   if (first === 'reports') return { screen: 'reports', playerId: practiceId || null, query }
-  if (first === 'practices' || first === 'roster' || first === 'new' || first === 'backup' || first === 'import' || first === 'team' || first === 'bring') {
+  if (first === 'practices' || first === 'roster' || first === 'lineups' || first === 'new' || first === 'backup' || first === 'import' || first === 'team' || first === 'bring') {
     return { screen: first }
   }
   if (first === 'practice' && practiceId) {

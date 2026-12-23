@@ -1,0 +1,79 @@
+/* Lineups */
+.status-tag { display: inline-block; padding: 0.1rem 0.4rem; border-radius: 5px; background: var(--work-bg); color: var(--work-text); font-size: 0.75rem; font-weight: 650; line-height: 1.3; letter-spacing: 0; white-space: nowrap; }
+.status-tag.limited { background: var(--middle-bg); color: var(--middle-text); }
+.saved-lineups { display: flex; flex-wrap: wrap; gap: 8px; }
+.saved-lineups [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.lineup-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 20px; }
+.lineup-tools .problem { flex-basis: 100%; }
+.suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.suggest > span { font-weight: 600; font-size: 0.9rem; }
+.check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; font-size: 0.9rem; font-weight: 500; }
+.check input { width: 20px; height: 20px; min-height: 0; margin: 0; }
+.replace { display: grid; gap: 10px; border-color: var(--work-text); }
+.replace .actions { margin-top: 6px; }
+.lineup-work { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
+.lineup-side { display: grid; gap: var(--gap); min-width: 0; }
+.turner { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.turner h2 { min-width: 0; text-align: center; }
+.turner h2 small { display: block; font-weight: 450; color: var(--secondary); letter-spacing: 0; overflow-wrap: anywhere; }
+.flip { rotate: 180deg; }
+.half-court { margin-top: 12px; padding: 12px; border-radius: 9px; background: var(--nav); color: #fff; }
+.net-line { padding-bottom: 6px; border-bottom: 4px solid #fff; text-align: center; font-size: 0.8125rem; font-weight: 600; }
+.half-court ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: solid rgb(255 255 255 / 55%); border-width: 0 2px 2px; }
+.half-court li { display: grid; padding: 10px 6px; }
+/* The attack line. */
+.half-court .front { border-bottom: 2px solid rgb(255 255 255 / 55%); }
+.spot { flex-direction: column; gap: 6px; width: 100%; min-height: 128px; padding: 8px 4px; border-color: transparent; background: rgb(255 255 255 / 9%); color: inherit; text-align: center; }
+.spot .face { width: 46px; height: 46px; }
+.half-court .spot .plate { background: #fff; color: var(--nav); }
+.spot > span:last-child { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: 100%; gap: 1px; min-width: 0; max-width: 100%; }
+.spot b { max-width: 100%; overflow-wrap: anywhere; line-height: 1.15; }
+.spot small { max-width: 100%; overflow-wrap: anywhere; font-weight: 450; font-size: 0.75rem; opacity: 0.85; }
+.spot.empty { border: 1px dashed currentColor; background: none; }
+.spot.lost { border: 2px solid #ff6b7e; }
+.half-court :focus-visible { outline-color: #fff; }
+.waiting { margin-top: 14px; }
+.waiting > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.waiting .spot { flex-direction: row; width: auto; min-height: 54px; padding: 6px 12px 6px 8px; background: var(--band); border: 1px solid var(--control); }
+.waiting .spot.lost { border-color: var(--work-text); }
+.waiting .spot .face { width: 34px; height: 34px; }
+.waiting .spot > span:last-child { justify-items: start; width: auto; grid-template-columns: auto; }
+.score-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 9px 0; border-top: 1px solid var(--row-line); font-variant-numeric: tabular-nums; }
+.score-row dt { flex: 1 1 4.5rem; min-width: 0; font-weight: 600; }
+.score-row dt small { display: block; font-weight: 450; color: var(--secondary); }
+.score-row dd { text-align: right; }
+.score-row dd > small { color: var(--secondary); }
+.of-100 { flex: 0 0 4.6rem; }
+.of-100 i { display: block; height: 5px; border-radius: 3px; background: var(--row-line); overflow: hidden; }
+.of-100 i i { background: var(--ink); }
+.turns button { display: grid; grid-template-columns: 1.4rem minmax(0, 0.8fr) minmax(0, 1.4fr); justify-items: start; align-items: center; gap: 2px 10px; width: 100%; min-height: 54px; padding: 7px 8px; border: 0; border-top: 1px solid var(--row-line); border-radius: 0; background: none; text-align: left; font-weight: 500; }
+.turns button > span:not(.badge) { overflow-wrap: anywhere; min-width: 0; }
+.turns small { display: block; font-weight: 450; color: var(--secondary); font-size: 0.75rem; }
+.turns em { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.turns i { font-style: normal; color: var(--secondary); }
+.turns .badge { grid-column: 2; }
+.turns [aria-pressed='true'] { background: #ededf0; }
+.card.about-lineups { display: block; }
+.about-lineups summary { min-height: 32px; font-weight: 600; cursor: pointer; }
+.about-lineups ul { display: grid; gap: 6px; margin-top: 8px; padding-left: 1.1rem; list-style: disc; max-width: 72ch; font-size: 0.9rem; }
+.choose { display: grid; gap: 8px; margin-top: 10px; }
+.choose button { width: 100%; justify-content: flex-start; gap: 0.7rem; min-height: 64px; padding: 8px 10px; text-align: left; }
+.choose button > span:not(.face) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.choose small { display: block; color: var(--secondary); font-weight: 450; }
+.choose .figures { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--ink); }
+.choose em { font-style: normal; color: var(--secondary); }
+.choose [aria-pressed='true'] { border: 2px solid var(--ink); }
+.who-can-play { display: grid; margin-top: 10px; }
+.who-can-play li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--row-line); }
+.who-can-play li > span:not(.face) { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.who-can-play small { display: block; color: var(--secondary); }
+.who-can-play .segments button { min-height: 44px; }
+@media (max-width: 62em) { .lineup-work { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 46.875em) {
+  .lineup-tools { padding: 10px 12px; }
+  .suggest > span { flex-basis: 100%; }
+  .suggest button, .saved-lineups button { min-height: 44px; }
+  .half-court { padding: 8px 4px; }
+  .half-court li { padding: 6px 3px; }
+  .turner .square { width: 44px; min-height: 44px; }
+}

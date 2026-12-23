@@ -1,4 +1,4 @@
-import type { Change, Drill, HistoricalCount, HistoricalRep, HistoricalStat, ImportBatch, Player, Practice, Reception, Team } from '../storage/types'
+import type { Availability, Change, Drill, HistoricalCount, HistoricalRep, HistoricalStat, ImportBatch, Player, Practice, Reception, SavedLineup, Team } from '../storage/types'
 
 export type Role = 'admin' | 'coach'
 export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', coach: 'Coach' }
@@ -28,8 +28,21 @@ export interface HistoryData {
   stats?: HistoricalStat[]
 }
 
+/** Every coach can change these, unlike the roster. */
+export interface LineupData {
+  lineups: SavedLineup[]
+  availability: Availability[]
+}
+
+/**
+ * Lineups are kept apart, in `plans`. Versions of the app from before lineups stop syncing if they
+ * meet a document they do not know, and they never look there.
+ */
+export type CloudArea = 'docs' | 'plans'
+export const areaOf = (key: string): CloudArea => (key === 'lineups' ? 'plans' : 'docs')
+
 export interface CloudDoc {
-  /** 'roster', 'history' or 'practice-<id>'. */
+  /** 'roster', 'history', 'lineups' or 'practice-<id>'. */
   key: string
   version: number
   updatedAt: string
@@ -40,8 +53,8 @@ export interface CloudDoc {
 
 /** The only door to the server. Tests use an in-memory one. */
 export interface CloudStore {
-  /** Everything changed after this time, oldest first. */
-  changedSince(time: string | null): Promise<CloudDoc[]>
+  /** Everything in one area changed after this time, oldest first. */
+  changedSince(time: string | null, area: CloudArea): Promise<CloudDoc[]>
   get(key: string): Promise<CloudDoc | null>
   /** Saves only if the server still holds `expected`. Returns false if someone saved first. */
   put(key: string, expected: number, deleted: boolean, data: unknown): Promise<boolean>

@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { BringScreen } from '../cloud/BringScreen'
 import { useTeam } from '../cloud/session'
 import { TeamScreen } from '../cloud/TeamScreen'
+import { LineupScreen } from '../lineups/LineupScreen'
 import { ImportScreen } from '../importing/ImportScreen'
 import { LiveScreen } from '../practice/LiveScreen'
 import { NewDrillScreen } from '../practice/NewDrillScreen'
@@ -24,6 +25,7 @@ function Screen({ repository, route, team }: { repository: DexiePracticeReposito
   switch (route.screen) {
     case 'practices': return <PracticesScreen repository={repository} />
     case 'roster': return <RosterScreen repository={repository} />
+    case 'lineups': return <LineupScreen repository={repository} />
     case 'team': return <TeamScreen repository={repository} />
     case 'backup': return <BackupScreen repository={repository} />
     case 'bring': return member && <BringScreen repository={repository} />

@@ -1,12 +1,12 @@
 import { parseBackup, serializeBackup } from '../storage/backup'
-import { practiceKey, type BaseEntry, type DexiePracticeRepository } from '../storage/dexieRepository'
+import { LINEUPS_KEY, practiceKey, type BaseEntry, type DexiePracticeRepository } from '../storage/dexieRepository'
 import type { BackupData } from '../storage/types'
-import { mergeHistory, mergePractice, mergeRoster, same } from './merge'
-import { Offline, type CloudDoc, type CloudStore, type HistoryData, type PracticeData, type RosterData } from './types'
+import { mergeHistory, mergeLineups, mergePractice, mergeRoster, same } from './merge'
+import { areaOf, Offline, type CloudArea, type CloudDoc, type CloudStore, type HistoryData, type LineupData, type PracticeData, type RosterData } from './types'
 
 const EMPTY: BackupData = {
   teams: [], players: [], practices: [], drills: [], receptions: [], changes: [],
-  importBatches: [], historicalReps: [], historicalCounts: [], historicalStats: [],
+  importBatches: [], historicalReps: [], historicalCounts: [], historicalStats: [], lineups: [], availability: [],
 }
 
 /** Runs only if nothing is recording into the practice. Returns false if something is. */
@@ -44,9 +44,15 @@ export class SyncEngine {
 
   async run(): Promise<SyncResult> {
     const result: SyncResult = { changed: false, waiting: 0 }
-    await this.pull(result)
+    await this.pull('docs', result)
     // One document the server refuses must not hold up the others.
     let failure: unknown
+    try {
+      await this.pull('plans', result)
+    } catch (e) {
+      if (e instanceof Offline) throw e
+      failure = e
+    }
     for (const { key } of await this.db.outbox.toArray()) {
       try {
         await this.push(key, result)
@@ -59,11 +65,11 @@ export class SyncEngine {
     return result
   }
 
-  private async pull(result: SyncResult): Promise<void> {
-    const known = new Map((await this.db.bases.toArray()).map((b) => [b.key, b]))
+  private async pull(area: CloudArea, result: SyncResult): Promise<void> {
+    const known = new Map((await this.db.bases.toArray()).filter((b) => areaOf(b.key) === area).map((b) => [b.key, b]))
     const since = [...known.values()].reduce<string | null>((max, b) => (b.updatedAt && (max === null || b.updatedAt > max) ? b.updatedAt : max), null)
     // Oldest first. If one must wait, stop there so the next pull starts from it again.
-    for (const doc of await this.store.changedSince(since)) {
+    for (const doc of await this.store.changedSince(since, area)) {
       if (doc.version <= (known.get(doc.key)?.version ?? 0) && known.get(doc.key)?.updatedAt === doc.updatedAt) continue
       if (!(await this.receive(doc, result))) return
     }
@@ -133,7 +139,7 @@ export class SyncEngine {
   }
 
   /** The device's copy, or null for a practice that is not here. */
-  private async read(key: string): Promise<PracticeData | RosterData | HistoryData | null> {
+  private async read(key: string): Promise<PracticeData | RosterData | HistoryData | LineupData | null> {
     const db = this.db
     return db.transaction('r', db.tables, async () => {
       if (key === 'roster') return plain({ team: (await db.teams.toArray())[0]!, players: await db.players.toArray() })
@@ -143,6 +149,7 @@ export class SyncEngine {
           stats: await db.historicalStats.toArray(),
         })
       }
+      if (key === LINEUPS_KEY) return plain({ lineups: await db.lineups.toArray(), availability: await db.availability.toArray() })
       const practice = await db.practices.get(idOf(key)!)
       if (!practice) return null
       const drills = await db.drills.where('practiceId').equals(practice.id).toArray()
@@ -175,6 +182,14 @@ export class SyncEngine {
       await db.historicalStats.bulkAdd(stats)
       return
     }
+    if (key === LINEUPS_KEY) {
+      const { lineups, availability } = value as LineupData
+      check({ lineups, availability })
+      await Promise.all([db.lineups.clear(), db.availability.clear()])
+      await db.lineups.bulkAdd(lineups)
+      await db.availability.bulkAdd(availability)
+      return
+    }
     const id = idOf(key)!
     const old = await db.drills.where('practiceId').equals(id).primaryKeys()
     await db.changes.where('drillId').anyOf(old).delete()
@@ -195,6 +210,7 @@ export class SyncEngine {
 function combine(key: string, base: unknown, mine: unknown, theirs: unknown): unknown {
   if (key === 'roster') return mergeRoster(base as RosterData | null, mine as RosterData, theirs as RosterData)
   if (key === 'history') return mergeHistory(base as HistoryData | null, mine as HistoryData, theirs as HistoryData)
+  if (key === LINEUPS_KEY) return mergeLineups(base as LineupData | null, mine as LineupData, theirs as LineupData)
   return mergePractice(base as PracticeData | null, mine as PracticeData, theirs as PracticeData)
 }
 

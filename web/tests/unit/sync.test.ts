@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SyncEngine, type WhenIdle } from '../../src/cloud/sync'
-import { Offline, type CloudDoc, type CloudStore } from '../../src/cloud/types'
+import { areaOf, Offline, type CloudArea, type CloudDoc, type CloudStore } from '../../src/cloud/types'
 import type { Grade } from '../../src/scoring/scoring'
 import { DexiePracticeRepository, practiceKey } from '../../src/storage/dexieRepository'
 
@@ -14,9 +14,9 @@ class FakeServer implements CloudStore {
   loseReply = false
   puts = 0
   private online() { if (this.offline) throw new Offline('offline') }
-  async changedSince(time: string | null) {
+  async changedSince(time: string | null, area: CloudArea) {
     this.online()
-    return structuredClone([...this.docs.values()].filter((d) => !time || d.updatedAt > time).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)))
+    return structuredClone([...this.docs.values()].filter((d) => areaOf(d.key) === area && (!time || d.updatedAt > time)).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)))
   }
   async get(key: string) { this.online(); return structuredClone(this.docs.get(key) ?? null) }
   async put(key: string, expected: number, deleted: boolean, data: unknown) {
@@ -134,6 +134,44 @@ describe('sync', () => {
       expect(p.drills[0]!.lineup.map((e) => e.playerId)).toEqual(expect.arrayContaining(late.map((x) => x.id)))
       expect(p.receptions).toHaveLength(3)
     }
+  })
+  it('shares lineups and who can play, and combines two coaches’ work', async () => {
+    const player = (await a.repo.listPlayers())[0]!
+    await a.repo.saveLineup({ id: 'one', name: 'One', system: '5-1', spots: { S1: player.id } })
+    await a.sync()
+    await b.sync()
+    expect(await b.repo.listLineups()).toHaveLength(1)
+    await b.repo.setAvailability(player.id, 'out')
+    await b.repo.saveLineup({ id: 'two', name: 'Two', system: '6-2', spots: {} })
+    await a.repo.deleteLineup('one')
+    await b.sync()
+    await a.sync()
+    await b.sync()
+    for (const d of [a, b]) {
+      expect((await d.repo.listLineups()).map((l) => l.name)).toEqual(['Two'])
+      expect(await d.repo.listAvailability()).toMatchObject([{ id: player.id, status: 'out' }])
+      expect(await d.engine.pending()).toBe(0)
+    }
+  })
+  it('finds lineups older than the newest practice, as an updated device must', async () => {
+    await a.repo.saveLineup({ id: 'one', name: 'One', system: '5-1', spots: {} })
+    await a.sync()
+    await rep(a, id, 2, 2)
+    await a.sync()
+    // This device last read before lineups existed, but has since seen the later practice.
+    const plans = server.changedSince.bind(server)
+    server.changedSince = async (time, area) => (area === 'plans' ? [] : plans(time, area))
+    await b.sync()
+    server.changedSince = plans
+    await b.sync()
+    expect(await b.repo.listLineups()).toHaveLength(1)
+  })
+  it('still uploads practices when lineups are refused', async () => {
+    const plans = server.changedSince.bind(server)
+    server.changedSince = async (time, area) => { if (area === 'plans') throw new Error('refused'); return plans(time, area) }
+    await rep(a, id, 1, 2)
+    await expect(a.sync()).rejects.toThrow('refused')
+    expect(await a.engine.pending()).toBe(0)
   })
   it('takes the later of two edits to one rep, and logs both', async () => {
     const [r] = (await a.repo.getPractice(id))!.receptions

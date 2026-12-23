@@ -11,14 +11,14 @@ An installable web app. The coach's iPad runs it from the Home Screen.
 ## Users
 
 - **Primary:** one Lake Forest College men's volleyball coach. During practice they record reps courtside on an iPad, watching the court rather than the screen. Afterwards they review players on an iPad, phone or laptop.
-- **Also:** other staff the admin has added. Coaches can view everything and record. Only admins edit the roster, passing targets, imports and staff access.
+- **Also:** other staff the admin has added. Coaches can view everything, record, build lineups and mark who can play. Only admins edit the roster, passing targets, imports and staff access.
 - **Not users:** players. They have no accounts.
 
 ## Product Purpose
 
 Record practice stats with one tap per rep, then show who is better or worse at each skill and who needs extra reps.
 
-Success means a coach can run a drill without help or lost reps, and can name who needs work tomorrow and why.
+Success means a coach can run a drill without help or lost reps, and can name who needs work tomorrow and why. They can also see what a group of six looks like on the numbers, and who replaces someone who is hurt.
 
 ## Positioning
 
@@ -38,10 +38,14 @@ Results are judged by this coaching staff's own grades and targets, and every ra
 - **Terms:** float, topspin, reps, attack efficiency, serve efficiency, short court (wins–losses).
 - A player needs 20 reps to be ranked, 5 within one practice report, and no minimum for short court. Smaller samples are labelled, never ranked.
 - Float and topspin use the coach's targets. Other skills compare with the team.
+- **Lineups:** 5-1 and 6-2, saved by name and shared by all staff. Scores cover serving, serve receive and front-row hitting. They come from practice numbers and do not predict a match. Setting, digging and blocking are not recorded.
+- **Small samples in lineups:** a player's number moves toward the team average until they have enough reps, so nobody is suggested on a few lucky swings.
+- **Who can play:** Out, Limited or no mark. Never store a reason or any medical detail.
+- **Lineup assumptions to confirm with the coach:** the two outsides and the libero receive every serve; the libero replaces the back-row middle and does not serve; float and topspin count equally.
 - Works offline. Reps save on the device first, then sync.
 - Scoring rules, saved data, sign-in and access rules must survive any design change.
 - Large blurred shadows on long panels made sorting slow in the iPad's browser engine. Avoid them.
-- **Undecided:** whether an ace that rolls off the tape is a team 0, whether the 5-rep practice minimum is right, live recording of other skills, and match data import.
+- **Undecided:** whether an ace that rolls off the tape is a team 0, whether the 5-rep practice minimum is right, live recording of other skills, match data import, and the lineup assumptions above.
 
 ## Brand Commitments
 

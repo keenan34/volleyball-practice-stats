@@ -16,11 +16,12 @@ Dexie.on('storagemutated', () => {
 
 async function loadReport(repository: PracticeRepository) {
   const before = writes
-  const [team, players, bundles, history] = await Promise.all([
+  const [team, players, bundles, history, availability, lineups] = await Promise.all([
     repository.initialize(), repository.listPlayers(), repository.listBundles(), repository.getHistory(),
+    repository.listAvailability(), repository.listLineups(),
   ])
   const loaded = {
-    settings: team.settings ?? DEFAULT_SETTINGS, players, bundles, history,
+    settings: team.settings ?? DEFAULT_SETTINGS, players, bundles, history, availability, lineups,
     sessions: buildSessions(bundles, history, players),
     drafts: bundles.filter((b) => b.practice.status === 'draft').length,
   }

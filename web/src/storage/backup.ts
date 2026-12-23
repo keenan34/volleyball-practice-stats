@@ -1,14 +1,15 @@
 import { isGrade, isServeType } from '../scoring/scoring'
 import { isDetail } from '../roster/details'
 import { isPhoto } from '../roster/photo'
+import { isLineup } from './lineupRules'
 import { settingsProblem } from './settings'
 import { ValidationError, type BackupData } from './types'
 
 const FORMAT = 'volleyball-practice-stats'
-/** Version 2 added Excel history and 3 its other stats. Older files still restore. */
-const VERSION = 3
-const TABLES = ['teams', 'players', 'practices', 'drills', 'receptions', 'changes', 'importBatches', 'historicalReps', 'historicalCounts', 'historicalStats'] as const
-const ADDED_IN: Partial<Record<(typeof TABLES)[number], number>> = { importBatches: 2, historicalReps: 2, historicalCounts: 2, historicalStats: 3 }
+/** Version 2 added Excel history 3 its other stats, and 4 lineups and who can play. Older files still restore. */
+const VERSION = 4
+const TABLES = ['teams', 'players', 'practices', 'drills', 'receptions', 'changes', 'importBatches', 'historicalReps', 'historicalCounts', 'historicalStats', 'lineups', 'availability'] as const
+const ADDED_IN: Partial<Record<(typeof TABLES)[number], number>> = { importBatches: 2, historicalReps: 2, historicalCounts: 2, historicalStats: 3, lineups: 4, availability: 4 }
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -59,6 +60,8 @@ const VALID: Record<(typeof TABLES)[number], (r: Row) => boolean> = {
     (r.kind === 'attack' ? ['in', 'medium', 'out'].includes(r.context as string) : ['serve', 'short-court'].includes(r.kind as string) && r.context === null) &&
     [r.good, r.bad, r.total].every((n) => Number.isInteger(n) && (n as number) >= 0) &&
     (r.good as number) + (r.bad as number) <= (r.total as number),
+  lineups: (r) => isLineup(r) && time(r.updatedAt),
+  availability: (r) => (r.status === 'out' || r.status === 'limited') && time(r.since),
   changes: (r) =>
     text(r.receptionId) && text(r.drillId) && time(r.changedAt) &&
     ['create', 'correct', 'void', 'restore'].includes(r.action as string) &&
@@ -79,14 +82,14 @@ export function parseBackup(json: string): { exportedAt: string; data: BackupDat
     throw new ValidationError('This file is not a practice stats backup.')
   }
   const { version } = file
-  if (version !== 1 && version !== 2 && version !== VERSION) {
+  if (!Number.isInteger(version) || (version as number) < 1 || (version as number) > VERSION) {
     throw new ValidationError('This backup was made by a newer version of the app. Update the app first.')
   }
   if (!isRow(file.data) || !time(file.exportedAt)) throw damaged('missing data')
 
   const ids = {} as Record<(typeof TABLES)[number], Set<string>>
   for (const table of TABLES) {
-    if (version < (ADDED_IN[table] ?? 1)) file.data[table] = []
+    if ((version as number) < (ADDED_IN[table] ?? 1)) file.data[table] = []
     const rows = file.data[table]
     if (!Array.isArray(rows)) throw damaged(`no ${table}`)
     ids[table] = new Set()
