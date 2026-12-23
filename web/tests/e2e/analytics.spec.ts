@@ -118,6 +118,6 @@ test('keeps the column headings in view and explains the colors above the player
   await expect(page.getByRole('columnheader', { name: 'Attack' })).toContainText('vs team')
   expect((await page.locator('.color-key').boundingBox())!.y).toBeLessThan((await page.locator('.rankings').boundingBox())!.y)
   await page.locator('.rankings tbody tr').nth(14).scrollIntoViewIfNeeded()
-  await page.mouse.wheel(0, 500)
+  await page.evaluate(() => scrollBy(0, 500))
   await expect.poll(async () => Math.round((await heading.boundingBox())!.y)).toBe(0)
 })
