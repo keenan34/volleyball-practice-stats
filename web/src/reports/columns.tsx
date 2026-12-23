@@ -83,11 +83,26 @@ export function columnsFor(view: ReportView, m: ReportModel, serve: ServeType | 
   ]
 }
 
+/** The sort that puts whoever needs the most work first. */
+export const NEEDS = 'needs'
+export const needsWork = (p: PlayerView): Skill[] => (Object.keys(SHORT) as Skill[]).filter((s) => p.metrics[s].entry?.tone === 'low')
+/** Average place among ranked teammates, so equal counts are settled by who is further behind. */
+const standing = (p: PlayerView): number => {
+  const all = Object.values(p.metrics).flatMap((x) => x.percentile ?? [])
+  return all.length ? all.reduce((a, b) => a + b, 0) / all.length : Infinity
+}
+
 export interface Sort { id: string; /** Best or highest first. For the player column, lowest number first. */ first: boolean }
 
 /** Ranked players, then small samples, then nobody's data: a low count never looks like a high rank in either direction. */
 export function sortPlayers(players: readonly PlayerView[], columns: readonly Column[], sort: Sort, m: ReportModel): PlayerView[] {
   const by = sort.first ? 1 : -1
+  if (sort.id === NEEDS) {
+    // Someone with no ranked result has not been judged, so they stay last in either direction.
+    const known = (p: PlayerView) => Number(standing(p) !== Infinity)
+    return [...players].sort((a, b) => Number(b.active) - Number(a.active) || known(b) - known(a)
+      || by * (needsWork(b).length - needsWork(a).length || (known(a) ? standing(a) - standing(b) : 0)) || byNumber(a, b))
+  }
   const column = columns.find((c) => c.id === sort.id)
   if (!column?.value) return [...players].sort((a, b) => Number(b.active) - Number(a.active) || by * byNumber(a, b))
   if (column.skill) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { overviewCsv } from '../../src/exports/overviewCsv'
 import { buildBoard } from '../../src/reports/board'
-import { columnsFor, sortPlayers } from '../../src/reports/columns'
+import { columnsFor, NEEDS, needsWork, sortPlayers } from '../../src/reports/columns'
 import { buildSessions, filterSessions, readFilter, standing, writeFilter } from '../../src/reports/passing'
 import { buildReport, midrank, MIN_POOL, searchPlayers, trend } from '../../src/reports/reportModel'
 import { countGrades, metrics, type Grade } from '../../src/scoring/scoring'
@@ -83,6 +83,14 @@ describe('finding and ordering players', () => {
     }
     const best = sortPlayers(all.roster, columns, { id: 'topspin', first: true }, all)
     expect(best[0]!.metrics.topspin.entry!.rank).toBe(1)
+  })
+  it('puts the most red results first, and never someone with nothing ranked', () => {
+    const active = sortPlayers(all.roster, columnsFor('players', all, null), { id: NEEDS, first: true }, all).filter((p) => p.active)
+    const reds = active.map((p) => needsWork(p).length)
+    expect(reds).toEqual([...reds].sort((a, b) => b - a))
+    expect(needsWork(active[0]!)).toEqual(['topspin', 'float', 'attacking'])
+    const blank = { ...active[0]!, id: 'blank', metrics: Object.fromEntries(Object.entries(active[0]!.metrics).map(([k, m]) => [k, { ...m, entry: null, percentile: null }])) as typeof active[0]['metrics'] }
+    expect(sortPlayers([blank, ...active], [], { id: NEEDS, first: true }, all).at(-1)!.id).toBe('blank')
   })
   it('exports the same values and leaves unranked players without a rank', () => {
     const lines = overviewCsv(all.roster).trim().split('\r\n').map((l) => l.split(','))

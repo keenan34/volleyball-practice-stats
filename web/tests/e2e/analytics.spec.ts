@@ -97,3 +97,27 @@ test('position, height and class sit beside the number, and an admin can change 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.locator('.phone-list li', { hasText: 'Milo Hart' })).toContainText(`#1 · S · 6'4" · So.`)
 })
+
+test('puts whoever needs work first and says why', async ({ page }) => {
+  await page.goto('/#/')
+  const button = page.getByRole('button', { name: 'Needs work', exact: true })
+  const reds = () => page.locator('.rankings tbody tr').evaluateAll((rows) => rows.map((r) => r.querySelectorAll('.badge.low').length))
+  await button.click()
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => { const n = (await reds()).slice(0, -1); return n[0]! > 1 && n.every((x, i) => i === 0 || x <= n[i - 1]!) }).toBe(true) // The last row is an inactive player.
+  await expect(page.locator('.rankings tbody small.needs').first()).toContainText(/Topspin|Float|Attack|Serve|Short court/)
+  await button.click()
+  await expect(page.locator('.rankings tbody tr').first()).toContainText('Vandersteenhoven')
+})
+
+test('keeps the column headings in view and explains the colors above the players', async ({ page }) => {
+  await page.goto('/#/')
+  const heading = page.getByRole('columnheader', { name: 'Topspin' })
+  await expect(heading).toContainText('14 ranked')
+  await expect(heading).toContainText('vs target')
+  await expect(page.getByRole('columnheader', { name: 'Attack' })).toContainText('vs team')
+  expect((await page.locator('.color-key').boundingBox())!.y).toBeLessThan((await page.locator('.rankings').boundingBox())!.y)
+  await page.locator('.rankings tbody tr').nth(14).scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, 500)
+  await expect.poll(async () => Math.round((await heading.boundingBox())!.y)).toBe(0)
+})
