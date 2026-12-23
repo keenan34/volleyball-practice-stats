@@ -1,59 +1,75 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { Icon } from './Icon'
 
 /** The number, or initials for a player without one. */
 export const jerseyText = (number: string, label: string): string =>
   number || label.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 
+/** The large number on the recording screen and in the rep log. */
 export const Jersey = ({ number, label }: { number: string; label: string }) => (
-  <span className="jersey" aria-hidden="true">
-    {jerseyText(number, label)}
-  </span>
+  <span className="jersey" aria-hidden="true">{jerseyText(number, label)}</span>
 )
 
-/** The player's photo, or their number plate without one. The name is always beside it. */
+/** The player's photo, or their number without one. The name is always beside it. */
 export const Face = ({ photo, number, label }: { photo?: string; number: string; label: string }) =>
-  photo ? <img className="face" src={photo} alt="" width={56} height={56} /> : <Jersey number={number} label={label} />
+  photo ? <img className="face" src={photo} alt="" width={38} height={38} /> : <span className="face plate" aria-hidden="true">{jerseyText(number, label)}</span>
 
-export function PageHead({
-  title, sub, photo, photoName, children,
-}: { title: string; sub?: string; photo?: string; photoName?: string; children?: ReactNode }) {
+/** Every screen inside the app bar: a title, its actions, then the content. */
+export function Page({ title, sub, actions, narrow, children }: {
+  title: string; sub?: ReactNode; actions?: ReactNode; narrow?: boolean; children?: ReactNode
+}) {
+  useEffect(() => { document.title = `${title} | LFC Volleyball` }, [title])
   return (
-    <header className={`page-head${photo ? ' with-photo' : ''}`}>
-      <div className="page-head-in">
-        <a className="wordmark" href="#/">LFC Volleyball</a>
-        <h1>{title}</h1>
-        {sub && <p>{sub}</p>}
-        <nav>{children}</nav>
-        {photo && <img className="portrait" src={photo} alt="" style={{ viewTransitionName: photoName } as CSSProperties} />}
+    <main className={`page${narrow ? ' narrow' : ''}`} id="main" tabIndex={-1}>
+      <div className="titlebar">
+        <div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+        {actions && <div className="actions">{actions}</div>}
       </div>
-    </header>
+      {children}
+    </main>
   )
 }
 
-export function Confirm({
-  title, action, onConfirm, onCancel, children,
-}: { title: string; action: string; onConfirm: () => void; onCancel: () => void; children: ReactNode }) {
+export type Said = { text: string; bad?: boolean } | null
+export const Note = ({ note, error }: { note?: Said; error?: string | null }) => {
+  const text = error ?? note?.text
+  if (!text) return null
+  return error || note?.bad ? <p className="alert" role="alert">{text}</p> : <p className="note" role="status">{text}</p>
+}
+
+/** A dialog on a computer, nearly the whole screen on a phone. Closing it returns focus to whatever opened it. */
+export function Sheet({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => ref.current?.showModal(), [])
+  useEffect(() => {
+    const opener = document.activeElement
+    if (!ref.current?.open) ref.current?.showModal()
+    return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true }) }
+  }, [])
   return (
-    <dialog ref={ref} aria-labelledby="confirm-title" onCancel={onCancel}>
-      <h2 id="confirm-title">{title}</h2>
-      {children}
-      <div className="actions">
-        <button onClick={onCancel}>Cancel</button>
-        <button className="primary" onClick={onConfirm}>{action}</button>
-      </div>
+    <dialog ref={ref} className={wide ? 'wide' : ''} aria-label={title}
+      onCancel={(e) => { e.preventDefault(); onClose() }}
+      onClick={(e) => { if (e.target === ref.current) onClose() }}>
+      <div className="dialog-head"><h2>{title}</h2><button className="bare square" aria-label="Close" onClick={onClose}><Icon name="close" size={20} /></button></div>
+      <div className="dialog-body">{children}</div>
     </dialog>
   )
 }
 
-export function Missing({ error }: { error?: string | null }) {
-  return (
-    <>
-      <PageHead title="Not found" />
-      <main className="page">
-        <p className="alert" role="alert">{error ?? 'That practice was not found on this device.'}</p>
-      </main>
-    </>
-  )
-}
+export const Confirm = ({ title, action, onConfirm, onCancel, children }: {
+  title: string; action: string; onConfirm: () => void; onCancel: () => void; children: ReactNode
+}) => (
+  <Sheet title={title} onClose={onCancel}>
+    {children}
+    <div className="actions">
+      <button onClick={onCancel}>Cancel</button>
+      <button className="primary" onClick={onConfirm}>{action}</button>
+    </div>
+  </Sheet>
+)
+
+export const Missing = ({ error }: { error?: string | null }) => (
+  <Page title="Not found" narrow>
+    <p className="alert" role="alert">{error ?? 'That practice was not found on this device.'}</p>
+    <p><a href="#/practices">All practices</a></p>
+  </Page>
+)

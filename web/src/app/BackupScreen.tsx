@@ -5,13 +5,13 @@ import { useTeam } from '../cloud/session'
 import type { BackupData, PracticeRepository } from '../storage/types'
 import { message } from './hooks'
 import { markBackedUp } from './lastBackup'
-import { PageHead } from './ui'
+import { Note, Page, type Said } from './ui'
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export function BackupScreen({ repository }: { repository: PracticeRepository }) {
   const { canManage } = useTeam()
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [note, setNote] = useState<Said>(null)
   const [chosen, setChosen] = useState<{ exportedAt: string; data: BackupData } | null>(null)
 
   const save = async () => {
@@ -50,11 +50,9 @@ export function BackupScreen({ repository }: { repository: PracticeRepository })
     }
   }
   return (
-    <>
-      <PageHead title="Backup"><a href="#/">Practices</a></PageHead>
-      <main className="page">
-        {note && <p className={note.bad ? 'alert' : 'note'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
-        <section>
+    <Page title="Backup" narrow>
+        <Note note={note} />
+        <section className="panel card">
           <h2>Back up this device</h2>
           <p>
             Saves every practice, correction and player to one file. Keep it somewhere private, such as
@@ -62,7 +60,7 @@ export function BackupScreen({ repository }: { repository: PracticeRepository })
           </p>
           <button className="primary" onClick={save}>Back up everything</button>
         </section>
-        {canManage && <section>
+        {canManage && <section className="panel card">
           <h2>Restore from a backup</h2>
           <p>Adds practices that are missing from this device. Practices already here are never overwritten.</p>
           <label className="file">
@@ -81,7 +79,6 @@ export function BackupScreen({ repository }: { repository: PracticeRepository })
             </div>
           )}
         </section>}
-      </main>
-    </>
+    </Page>
   )
 }

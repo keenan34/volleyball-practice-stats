@@ -1,9 +1,8 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { message, useLoad } from '../app/hooks'
-import { Confirm, PageHead } from '../app/ui'
+import { Confirm, Note, Page, type Said } from '../app/ui'
 import type { DexiePracticeRepository } from '../storage/dexieRepository'
-import { formatDate } from '../app/HomeScreen'
-import { RosterEditor } from '../roster/RosterEditor'
+import { formatDate } from '../app/format'
 import { useTeam } from './session'
 import { ROLE_LABEL, type Member, type PracticeData, type Role } from './types'
 
@@ -14,7 +13,7 @@ const EXPLAIN: Record<Role, string> = {
 
 function People({ me }: { me: Member }) {
   const { data, error, reload } = useLoad(useCallback(async () => (await import('./firebase')).listMembers(), []))
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [note, setNote] = useState<Said>(null)
   const [removing, setRemoving] = useState<Member | null>(null)
   const run = async (work: () => Promise<void>, done: string) => {
     try {
@@ -40,9 +39,9 @@ function People({ me }: { me: Member }) {
     if (saved) form.reset()
   }
   return (
-    <section aria-label="People">
+    <section className="panel card" aria-label="People">
       <h2>People</h2>
-      {(note || error) && <p className={error || note?.bad ? 'alert' : 'note'} role={error || note?.bad ? 'alert' : 'status'}>{error ?? note?.text}</p>}
+      <Note note={note} error={error} />
       <ul className="people">
         {data?.map((m) => (
           <li key={m.email}>
@@ -100,7 +99,7 @@ function Recent({ repository, version }: { repository: DexiePracticeRepository; 
       }))
   }, [repository, version]))
   return (
-    <section>
+    <section className="panel card">
       <h2>Last changes</h2>
       <ul className="recent">
         {data?.map((r) => <li key={r.key}><strong>{r.what}</strong><span>{r.by}</span><span className="quiet">{r.at}</span></li>)}
@@ -116,32 +115,25 @@ export function TeamScreen({ repository }: { repository: DexiePracticeRepository
   const { member } = team
   if (!member) {
     return (
-      <>
-        <PageHead title="Admin"><a href="#/">Practices</a></PageHead>
-        <main className="page">
-          <RosterEditor repository={repository} />
-          <section>
-            <h2>Team</h2>
-            <p>You are not signed in, so this roster and its practices stay on this device.</p>
-            <button onClick={team.chooseSignIn}>Sign in to share with the team</button>
-          </section>
-        </main>
-      </>
+      <Page title="Account" narrow>
+        <section className="panel card">
+          <h2>Not signed in</h2>
+          <p>This roster and its practices stay on this device.</p>
+          <button onClick={team.chooseSignIn}>Sign in to share with the team</button>
+        </section>
+      </Page>
     )
   }
   return (
-    <>
-      <PageHead title={member.role === 'admin' ? 'Admin' : 'Account'}><a href="#/">Practices</a></PageHead>
-      <main className="page">
-        {member.role === 'admin' && <><RosterEditor repository={repository} /><People me={member} /><Recent repository={repository} version={team.version} /></>}
-        <section>
-          <h2>Your account</h2>
-          <p>{member.email}, {ROLE_LABEL[member.role]}. {EXPLAIN[member.role]}</p>
-          {error && <p className="alert" role="alert">{error}</p>}
-          <button onClick={() => team.signOut().catch((e: unknown) => setError(message(e)))}>Sign out</button>
-          <p className="quiet">Signing out removes the team’s data from this device. It stays on the server.</p>
-        </section>
-      </main>
-    </>
+    <Page title={member.role === 'admin' ? 'Admin' : 'Account'} narrow actions={member.role === 'admin' && <><a className="button" href="#/roster">Edit roster</a><a className="button" href="#/import">Import Excel</a></>}>
+      {member.role === 'admin' && <><People me={member} /><Recent repository={repository} version={team.version} /></>}
+      <section className="panel card">
+        <h2>Your account</h2>
+        <p>{member.email}, {ROLE_LABEL[member.role]}. {EXPLAIN[member.role]}</p>
+        {error && <p className="alert" role="alert">{error}</p>}
+        <button onClick={() => team.signOut().catch((e: unknown) => setError(message(e)))}>Sign out</button>
+        <p className="quiet">Signing out removes the team’s data from this device. It stays on the server.</p>
+      </section>
+    </Page>
   )
 }

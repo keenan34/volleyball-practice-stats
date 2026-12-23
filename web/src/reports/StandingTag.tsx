@@ -5,4 +5,4 @@ const TEXT: Partial<Record<Standing, string>> = {
 }
 
 export const StandingTag = ({ value }: { value: Standing }) =>
-  TEXT[value] ? <span className={`tag ${value}`}>{TEXT[value]}</span> : null
+  TEXT[value] ? <span className={`badge ${value}`}>{TEXT[value]}</span> : null

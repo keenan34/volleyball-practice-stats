@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import { move } from './motion'
 
 export type Route =
-  | { screen: 'home' | 'new' | 'backup' | 'import' | 'team' | 'bring' }
+  | { screen: 'practices' | 'roster' | 'new' | 'backup' | 'import' | 'team' | 'bring' }
   | { screen: 'review' | 'new-drill'; practiceId: string }
   | { screen: 'reports'; playerId: string | null; query: string }
   | { screen: 'live'; practiceId: string; drillId: string | null; showLog: boolean }
@@ -13,16 +14,15 @@ function parse(hash: string): Route {
   const [, first, practiceId, view, drillId, panel] = path.split('/')
   // #/reports or #/reports/:playerId, with the filters after a question mark.
   if (first === 'reports') return { screen: 'reports', playerId: practiceId || null, query }
-  // The roster used to have its own page.
-  if (first === 'roster') return { screen: 'reports', playerId: null, query: 'view=players' }
-  if (first === 'new' || first === 'backup' || first === 'import' || first === 'team' || first === 'bring') {
+  if (first === 'practices' || first === 'roster' || first === 'new' || first === 'backup' || first === 'import' || first === 'team' || first === 'bring') {
     return { screen: first }
   }
   if (first === 'practice' && practiceId) {
     if (view === 'review' || view === 'new-drill') return { screen: view, practiceId }
     return { screen: 'live', practiceId, drillId: drillId || null, showLog: panel === 'log' }
   }
-  return { screen: 'home' }
+  // The app opens on everyone's numbers.
+  return { screen: 'reports', playerId: null, query: 'view=players' }
 }
 
 export const go = (path: string): void => {
@@ -37,14 +37,32 @@ export function useRoute(): Route {
       const next = location.hash
       // Recording must never wait for an animation.
       const instant = parse(shown).screen === 'live' || parse(next).screen === 'live'
+      const samePath = shown.split('?')[0] === next.split('?')[0]
       shown = next
-      if (instant) setHash(next)
-      else move(() => setHash(next))
+      // A new screen starts at the top. Going back keeps the place the browser remembers.
+      const isNew = !(history.state as { seen?: boolean } | null)?.seen
+      if (isNew) history.replaceState({ seen: true }, '')
+      const show = () => {
+        flushSync(() => setHash(next))
+        if (isNew && !samePath) scrollTo(0, 0)
+      }
+      if (instant) show()
+      else move(show)
     }
+    history.replaceState({ seen: true }, '')
     addEventListener('hashchange', update)
     return () => removeEventListener('hashchange', update)
   }, [])
   return parse(hash)
+}
+
+export function useMedia(query: string): boolean {
+  const watch = useCallback((run: () => void) => {
+    const m = matchMedia(query)
+    m.addEventListener('change', run)
+    return () => m.removeEventListener('change', run)
+  }, [query])
+  return useSyncExternalStore(watch, () => matchMedia(query).matches)
 }
 
 export const message = (error: unknown): string =>

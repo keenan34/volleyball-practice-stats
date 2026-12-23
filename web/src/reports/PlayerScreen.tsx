@@ -1,14 +1,14 @@
-import { repCount } from '../app/HomeScreen'
-import { PageHead } from '../app/ui'
+import { repCount } from '../app/format'
+import { Page } from '../app/ui'
 import {
   formatGrade, formatRate, GRADES, SERVE_LABEL, SERVE_TYPES, type PassingMetrics,
 } from '../scoring/scoring'
 import type { PracticeRepository } from '../storage/types'
 import { buildBoard, ordinal, SKILLS } from './board'
-import { Filters, sessionName } from './Filters'
+import { sessionName, useRange } from './Filters'
 import { GradeBar } from './GradeBar'
-import { scoreSessions, standing, writeFilter } from './passing'
-import { PlayerStats } from './StatsScreen'
+import { isAllPractices, scoreSessions, standing, writeFilter } from './passing'
+import { PlayerStats } from './PlayerStats'
 import { StandingTag } from './StandingTag'
 import { useReport } from './useReport'
 
@@ -23,25 +23,30 @@ export function PlayerScreen({
   repository, playerId, query,
 }: { repository: PracticeRepository; playerId: string; query: string }) {
   const { filter, report, error } = useReport(repository, query)
-  const back = <><a href="#/reports?view=players">All players</a><a href={`#/reports${writeFilter(filter)}`}>Passing report</a></>
-  if (error) return <><PageHead title="Passer">{back}</PageHead><main className="page"><p className="alert" role="alert">{error}</p></main></>
-  if (!report) return <><PageHead title="Passer">{back}</PageHead><main className="page"><p>Adding up reps…</p></main></>
+  const range = useRange(`/reports/${playerId}`, filter, report?.sessions ?? [])
+  if (error) return <Page title="Player"><p className="alert" role="alert">{error}</p></Page>
+  if (!report) return <Page title="Player"><p>Adding up reps…</p></Page>
 
-  const { settings, players, sessions, chosen, rows } = report
+  const { settings, players, chosen, rows } = report
   const row = rows.find((r) => r.playerId === playerId)
   const player = players.find((p) => p.id === playerId)
   const label = row?.label ?? player?.displayName ?? 'Unknown passer'
   const serves = SERVE_TYPES.filter((s) => !filter.serveType || s === filter.serveType)
-  const boards = SKILLS.map(({ skill, label: name }) => ({ skill, name, board: buildBoard(skill, report) }))
+  const boards = SKILLS.map(({ skill, label: name }) => ({ skill, name, board: buildBoard(skill, isAllPractices(filter) ? report : { ...report, history: null }) }))
     .flatMap((b) => { const me = b.board.entries.find((e) => e.playerId === playerId); return me ? [{ ...b, me }] : [] })
   const own = chosen.filter((s) => s.passers.has(playerId)).reverse()
 
   return (
-    <>
-      <PageHead title={label} photoName={`player-${playerId}`} photo={player?.photo} sub={(row?.jersey || player?.jersey) && `Number ${row?.jersey || player?.jersey}`}>{back}</PageHead>
-      <main className="page wide">
+    <Page title={label} narrow sub={(row?.jersey || player?.jersey) && `#${row?.jersey || player?.jersey}`}
+      actions={<><a className="button" href={`#/reports?${new URLSearchParams([['view', 'players'], ...new URLSearchParams(writeFilter({ ...filter, serveType: null }).slice(1))])}`}>All players</a><a className="button" href={`#/reports${writeFilter(filter)}`}>Passing report</a></>}>
+      <div className="player-tools">
+        {player?.photo && <img className="portrait" src={player.photo} alt="" />}
+        {range.picker}{range.serve}
+        <a className="button dark" href={`#/reports?view=compare&a=${playerId}`}>Compare with a teammate</a>
+      </div>
+      {range.context}
         {boards.length > 0 && (
-          <section aria-label="Against the team">
+          <section className="panel card" aria-label="Against the team">
             <h2>Against the team</h2>
             <p className="quiet">Each line is a teammate, worst to best. {label} is the marker. The tall line is the team average.</p>
             <ul className="places">
@@ -57,10 +62,8 @@ export function PlayerScreen({
                 </li>
               ))}
             </ul>
-            <a className="button" href={`#/reports?view=compare&a=${playerId}`}>Compare with a teammate</a>
           </section>
         )}
-        <Filters path={`/reports/${playerId}`} filter={filter} sessions={sessions} />
         {!row ? (
           <p>{label} has no passing reps that match these filters.</p>
         ) : (
@@ -70,7 +73,7 @@ export function PlayerScreen({
                 const m = row[s]
                 const group = scoreSessions(chosen, { serveType: s })
                 return (
-                  <section key={s} aria-label={SERVE_LABEL[s]}>
+                  <section className="panel card" key={s} aria-label={SERVE_LABEL[s]}>
                     <h2>{SERVE_LABEL[s]}</h2>
                     {m.meanGrade === null ? <p>No {SERVE_LABEL[s].toLowerCase()} reps.</p> : (
                       <>
@@ -93,7 +96,7 @@ export function PlayerScreen({
                 )
               })}
             </div>
-            <section>
+            <section className="panel card">
               <h2>By practice</h2>
               <div className="table-scroll">
                 <table className="sessions cards">
@@ -127,7 +130,6 @@ export function PlayerScreen({
         )}
         <PlayerStats repository={repository} playerId={playerId} />
         <p className="quiet">Removed reps and unfinished practices are not counted.</p>
-      </main>
-    </>
+    </Page>
   )
 }

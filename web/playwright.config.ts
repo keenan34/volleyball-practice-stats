@@ -5,6 +5,7 @@ const landscape = { viewport: { width: 1024, height: 768 }, hasTouch: true }
 export default defineConfig({
   testDir: 'tests/e2e',
   testIgnore: '**/team.spec.ts', // Needs the Firebase emulators. See playwright.team.config.ts.
+  fullyParallel: true, // Every test has its own browser storage.
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
@@ -24,7 +25,8 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], ...landscape, channel: process.env.CI ? undefined : 'chrome' },
     },
     ...(process.env.CI
-      ? [{ name: 'webkit-ipad', use: { ...devices['iPad (gen 7) landscape'] }, grepInvert: /@offline/ }]
+      ? [{ name: 'firefox', use: { ...devices['Desktop Firefox'], ...landscape }, grepInvert: /@offline/ },
+        { name: 'webkit-ipad', use: { ...devices['iPad (gen 7) landscape'] }, grepInvert: /@offline/ }]
       : []),
   ],
 })

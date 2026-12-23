@@ -1,154 +1,226 @@
-import { useState, type CSSProperties } from 'react'
-import { repCount } from '../app/HomeScreen'
-import { message } from '../app/hooks'
-import { Face, PageHead } from '../app/ui'
-import { saveFile } from '../exports/saveFile'
-import { reportCsv, summaryFilename } from '../exports/summaryCsv'
-import {
-  floatTopspinDifference, formatGrade, SERVE_LABEL, type PassingMetrics, type ServeType,
-} from '../scoring/scoring'
+import { useMemo, useState } from 'react'
 import { useTeam } from '../cloud/session'
-import type { PracticeRepository, ReportSettings } from '../storage/types'
-import { buildBoard, isPassing } from './board'
-import { Court, GapBar, SkillSwitch } from './Court'
-import { Filters } from './Filters'
-import { GradeBar } from './GradeBar'
-import { scoreSessions, standing, writeFilter } from './passing'
-import { ReportTabs } from './StatsScreen'
-import { StandingTag } from './StandingTag'
+import { count, repCount } from '../app/format'
+import { message, useMedia } from '../app/hooks'
+import { Icon } from '../app/Icon'
+import { move } from '../app/motion'
+import { Note, Page, Sheet, type Said } from '../app/ui'
+import { overviewCsv, overviewFilename } from '../exports/overviewCsv'
+import { saveFile } from '../exports/saveFile'
+import { statsCsv, statsFilename } from '../exports/statsCsv'
+import { reportCsv, summaryFilename } from '../exports/summaryCsv'
+import type { PracticeRepository } from '../storage/types'
+import { SKILLS, type Skill } from './board'
+import { columnsFor, SHORT, sortPlayers, type Sort } from './columns'
+import { comparable, Comparison } from './CompareScreen'
+import { Court, Segments } from './Court'
+import { useRange } from './Filters'
+import { writeFilter } from './passing'
+import { Profile } from './Profile'
+import { PhoneList, RankingTable, type Display } from './Rankings'
+import { buildReport, searchPlayers, teamReps } from './reportModel'
+import { openGuide } from './ScoringGuide'
+import { SkillDetail } from './SkillDetail'
+import { statRows, VIEWS, type ReportView } from './stats'
 import { TargetsForm } from './TargetsForm'
+import { TeamStrip } from './TeamStrip'
 import { useReport } from './useReport'
 
-function ServeCells({ m, serve, settings }: { m: PassingMetrics; serve: ServeType; settings: ReportSettings | null }) {
-  if (m.meanGrade === null) return <td className="none" colSpan={3} data-label={SERVE_LABEL[serve]}>No reps</td>
-  return (
-    <>
-      <td className="mean" data-label={SERVE_LABEL[serve]}>{formatGrade(m.meanGrade)}</td>
-      <td className="count" data-label="Reps">{m.reps}</td>
-      <td className="bar-cell">
-        <GradeBar m={m} />
-        {settings && <StandingTag value={standing(m, settings.targets[serve], settings.minReps)} />}
-      </td>
-    </>
-  )
+const SHORT_TAB: Record<ReportView, string> = { players: 'Players', passing: 'Pass', attacking: 'Attack', serving: 'Serve', 'short-court': 'Short court' }
+const FOCUS: Record<ReportView, Skill | null> = { players: null, passing: 'topspin', attacking: 'attacking', serving: 'serving', 'short-court': 'short-court' }
+const DISPLAYS: { value: Display; label: string; about: string }[] = [
+  { value: 'rank', label: 'Team rank', about: 'A colored rank beside each result' },
+  { value: 'reps', label: 'Rep counts', about: 'How many reps each result comes from' },
+  { value: 'scores', label: 'Results only', about: 'The quietest view' },
+  { value: 'heat', label: 'Heatmap', about: 'Stronger color means further from average' },
+]
+const DISPLAY_KEY = 'lfc-table-display'
+const savedDisplay = (): Display => DISPLAYS.find((d) => d.value === localStorage.getItem(DISPLAY_KEY))?.value ?? 'rank'
+
+/** Kept while the app is open, so coming back from a player lands on the same list. */
+const kept: { search: string; selected: string | null; sort: Partial<Record<ReportView, Sort>>; court: boolean; lead: 'topspin' | 'float' } = {
+  search: '', selected: null, sort: {}, court: false, lead: 'topspin',
+}
+function useKept<K extends keyof typeof kept>(key: K) {
+  const [value, set] = useState(kept[key])
+  return [value, (next: (typeof kept)[K]) => { kept[key] = next; set(next) }] as const
 }
 
-export const signed = (value: number | null): string =>
-  value === null ? '–' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`
+type Open = { kind: 'detail'; skill: Skill | 'reps'; id: string | null } | { kind: 'profile' } | { kind: 'display' } | { kind: 'targets' } | { kind: 'compare'; a: string | null; b: string | null } | null
 
-export function ReportScreen({ repository, query }: { repository: PracticeRepository; query: string }) {
+export function ReportScreen({ repository, query, view }: { repository: PracticeRepository; query: string; view: ReportView }) {
   const { filter, report, error, reload } = useReport(repository, query)
-  const { canManage, member } = useTeam()
-  // Topspin leads, because it answers the coach's first question.
-  const [picked, setPicked] = useState<ServeType>('topspin')
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
-  const head = (
-    <PageHead title="Passing report">
-      <a href="#/">Practices</a>
-      {canManage && <a href="#/import">Import Excel</a>}
-      {report && report.rows.length > 0 && (
-        <button
-          onClick={async () => {
-            try {
-              const name = summaryFilename(null)
-              const result = await saveFile(name, reportCsv(report.chosen, report.bundles, filter.serveType))
-              setNote(result === 'cancelled' ? { text: 'Export cancelled.', bad: true } : { text: `Exported ${name}` })
-            } catch (e) {
-              setNote({ text: `Export failed: ${message(e)}`, bad: true })
-            }
-          }}
-        >
-          Export summary
-        </button>
-      )}
-    </PageHead>
-  )
-  if (error) return <>{head}<main className="page"><p className="alert" role="alert">{error}</p></main></>
-  if (!report) return <>{head}<main className="page"><p>Adding up reps…</p></main></>
+  const { canManage } = useTeam()
+  const model = useMemo(() => (report ? buildReport(report, filter) : null), [report, filter])
+  const range = useRange('/reports', { ...filter, serveType: view === 'passing' ? filter.serveType : null }, report?.sessions ?? [], view === 'passing' ? {} : { view })
+  const [search, setSearch] = useKept('search')
+  const [selected, setSelected] = useKept('selected')
+  const [sorts, setSorts] = useKept('sort')
+  const [court, setCourt] = useKept('court')
+  const [lead, setLead] = useKept('lead')
+  const [display, setDisplay] = useState(savedDisplay)
+  const [open, setOpen] = useState<Open>(null)
+  const [note, setNote] = useState<Said>(null)
+  const beside = useMedia('(min-width: 68.8125em)')
+  const phone = useMedia('(max-width: 46.875em)')
 
-  const { settings, sessions, drafts, chosen, rows } = report
-  const serves: ServeType[] = filter.serveType ? [filter.serveType] : ['topspin', 'float']
-  const lead = filter.serveType ?? picked
-  const board = buildBoard(lead, report)
-  const entries = new Map(board.entries.map((e) => [e.playerId, e]))
-  const [best, lowest] = [board.ranked[0], board.ranked.at(-1)]
-  // Anyone without a rep of this serve type goes last.
-  const place = (id: string) => (entries.has(id) ? board.entries.indexOf(entries.get(id)!) : 999)
-  const ordered = [...rows].sort((a, b) => place(a.playerId) - place(b.playerId) || a.label.localeCompare(b.label))
-  const team = { float: scoreSessions(chosen, { serveType: 'float' }), topspin: scoreSessions(chosen, { serveType: 'topspin' }) }
+  const rangeQuery = writeFilter({ ...filter, serveType: null })
+  const tabs = (
+    <nav className="report-tabs" aria-label="Report" data-qa-fit>
+      {VIEWS.map((v) => {
+        const q = new URLSearchParams(rangeQuery.slice(1))
+        if (v.view !== 'passing') q.set('view', v.view)
+        return (
+          <a key={v.view} href={`#/reports${q.size ? `?${q}` : ''}`} aria-current={v.view === view ? 'page' : undefined} aria-label={v.label}>
+            <span className="long">{v.label}</span><span className="short">{SHORT_TAB[v.view]}</span>
+          </a>
+        )
+      })}
+    </nav>
+  )
+  if (!report || !model) {
+    return <Page title="Player analytics">{tabs}{error ? <p className="alert" role="alert">{error}</p> : <div className="panel loading" role="status">Adding up stats…</div>}</Page>
+  }
+
+  const focus = view === 'passing' ? filter.serveType ?? lead : FOCUS[view]
+  const columns = columnsFor(view, model, view === 'passing' ? filter.serveType : null)
+  const sort = sorts[view] && [...columns.map((c) => c.id), 'player'].includes(sorts[view].id) ? sorts[view] : { id: view === 'players' ? 'player' : view === 'passing' ? filter.serveType ?? 'topspin' : view, first: true }
+  const setSort = (next: Sort) => setSorts({ ...sorts, [view]: next })
+  const inView = model.roster.filter((p) => (view === 'players' ? true : view === 'passing' ? p.passing : p.metrics[view].entry))
+  const shown = sortPlayers(searchPlayers(inView, search), columns, sort, model)
+  const current = shown.find((p) => p.id === selected) ?? shown[0] ?? null
+  const title = view === 'players' ? 'Player rankings' : VIEWS.find((v) => v.view === view)!.label
+  const pool = Object.fromEntries(SKILLS.map(({ skill }) => [skill, { ranked: model.boards[skill].ranked.length, hasTarget: model.boards[skill].hasTarget }])) as Record<Skill, { ranked: number; hasTarget: boolean }>
+  const select = (id: string) => {
+    setSelected(id)
+    if (!beside) setOpen({ kind: 'profile' })
+  }
+  const list = {
+    title, players: shown, columns, sort, onSort: setSort, selected: current?.id ?? null, onSelect: select, display, pool, opensSheet: !beside,
+    onDetail: (skill: Skill, id: string) => { setSelected(id); setOpen({ kind: 'detail', skill, id }) },
+  }
+  const showCourt = court && focus !== null && inView.length > 0
+
+  const save = async () => {
+    try {
+      const [name, text] = view === 'players' ? [overviewFilename(), overviewCsv(model.roster)]
+        : view === 'passing' ? [summaryFilename(null), reportCsv(report.chosen, report.bundles, filter.serveType)]
+          : [statsFilename(view), statsCsv(view, statRows(model.hasTotals ? report.history : null, report.players, view))]
+      const result = await saveFile(name, text)
+      setNote(result === 'cancelled' ? { text: 'Export cancelled.', bad: true } : { text: `Exported ${name}` })
+    } catch (e) {
+      setNote({ text: `Export failed: ${message(e)}`, bad: true })
+    }
+  }
+
+  const { chosen, sessions, drafts, settings } = report
   const dated = chosen.filter((s) => s.localDate !== null).length
   const undated = chosen.length > dated
-  // Choosing a date drops undated Excel reps, so say so rather than let the total shrink silently.
-  const hidden = (filter.from || filter.to) && !filter.sessionId && sessions.some((s) => s.localDate === null)
-  const shown = serves.reduce((n, s) => n + team[s].reps, 0)
+  const reps = view === 'passing' && filter.serveType ? inView.reduce((n, p) => n + p.passing![filter.serveType!].reps, 0) : teamReps(chosen)
+  const missingTotals = !model.hasTotals && report.history !== null && report.history.stats.length > 0
+  const empty = view === 'players' ? model.roster.length === 0 : inView.length === 0
+  const opened = open?.kind === 'detail' && open.id ? model.roster.find((p) => p.id === open.id) ?? null : null
+  const profile = current && (
+    <Profile player={current} model={model} focus={focus} query={writeFilter(filter)}
+      onDetail={(skill) => setOpen({ kind: 'detail', skill, id: current.id })} onCompare={() => setOpen({ kind: 'compare', a: current.id, b: null })} />
+  )
 
   return (
-    <>
-      {head}
-      <main className="page wide">
-        <ReportTabs current="passing" />
-        {note && <p className={note.bad ? 'alert' : 'note'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
-        <Filters path="/reports" filter={filter} sessions={sessions} />
-        {drafts > 0 && (
-          <p className="quiet">
-            {drafts === 1 ? '1 unfinished practice is' : `${drafts} unfinished practices are`} not included. Finish it to add its reps.
+    <Page title="Player analytics" actions={(
+      <>
+        {range.picker}
+        <button onClick={save} disabled={empty} aria-label="Export"><Icon name="download" /><span className="long">Export</span></button>
+        <button className="dark" disabled={comparable(model).length < 2} onClick={() => setOpen({ kind: 'compare', a: current?.id ?? null, b: null })}><Icon name="compare" /><span>Compare<span className="long"> players</span></span></button>
+      </>
+    )}>
+      {tabs}
+      {range.context}
+      {error && <p className="alert" role="alert">{error}</p>}
+      <Note note={note} />
+      <TeamStrip model={model} onOpen={(skill) => setOpen({ kind: 'detail', skill, id: null })} />
+      {empty ? (
+        <section className="panel empty" data-testid="empty">
+          <h2>{view === 'players' ? 'No players yet' : `No ${title.toLowerCase()} results here`}</h2>
+          <p>
+            {view === 'players' ? (canManage ? 'Add your roster and everyone appears here.' : 'An admin can add the roster.')
+              : view === 'passing' ? (sessions.length > 0 ? 'No finished practice matches this range.' : 'Finish a practice and its reps appear here.')
+                : missingTotals ? 'These totals come from Excel without dates, so they show for all practices only.'
+                  : 'These totals come from the Excel workbook. An admin can add them with Import Excel.'}
           </p>
-        )}
-        {rows.length === 0 ? (
-          <p>{sessions.length > 0 ? 'No finished practice matches these filters.' : 'Finish a practice and its reps appear here.'}</p>
-        ) : (
-          <section>
-            {!filter.serveType && <SkillSwitch skills={['topspin', 'float']} value={lead} onChange={(s) => isPassing(s) && setPicked(s)} />}
-            <p className="answer" data-testid="answer">
-              {best && lowest
-                ? <>Best on {SERVE_LABEL[lead].toLowerCase()}: <strong>{best.label}</strong>, {best.text}.{best !== lowest && <> Lowest: <strong>{lowest.label}</strong>, {lowest.text} over {repCount(lowest.n)}.</>}</>
-                : <>No passer has {settings.minReps} {SERVE_LABEL[lead].toLowerCase()} reps yet, so treat these averages as early signs.</>}
-            </p>
-            <Court board={board} query={writeFilter(filter)} />
-            <p className="quiet" data-testid="scope">
-              {repCount(shown)} from {[dated > 0 && `${dated} ${dated === 1 ? 'practice' : 'practices'}`, undated && 'undated Excel totals'].filter(Boolean).join(' and ')}, best {SERVE_LABEL[lead].toLowerCase()} average first. Select a passer for details.
-            </p>
-            {hidden && <p className="quiet">Excel reps without a date are left out while a date is chosen.</p>}
-            <div className="table-scroll">
-              <table className="passers-table cards passing-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Passer</th>
-                    {serves.map((s) => [
-                      <th scope="col" key={s}>{SERVE_LABEL[s]}</th>, <th scope="col" key={`${s}n`}>Reps</th>,
-                      <th scope="col" key={`${s}g`} className="bar-cell">Grades, 0 to 3</th>,
-                    ])}
-                    {serves.length === 2 && <th scope="col">Float minus topspin</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {ordered.map((r) => (
-                    <tr key={r.playerId} style={{ viewTransitionName: `row-${r.playerId}` } as CSSProperties}>
-                      <th scope="row">
-                        <a href={`#/reports/${r.playerId}${writeFilter(filter)}`}><span className="rank">{entries.get(r.playerId)?.rank ?? '–'}</span><Face photo={report.players.find((p) => p.id === r.playerId)?.photo} number={r.jersey} label={r.label} /><span>{r.label}{entries.has(r.playerId) && <GapBar entry={entries.get(r.playerId)!} />}</span></a>
-                      </th>
-                      {serves.map((s) => <ServeCells key={s} m={r[s]} serve={s} settings={settings} />)}
-                      {serves.length === 2 && <td className="count gap" data-label="Float minus topspin">{signed(r.difference)}</td>}
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr data-testid="report-total">
-                    <th scope="row">Team</th>
-                    {serves.map((s) => <ServeCells key={s} m={team[s]} serve={s} settings={null} />)}
-                    {serves.length === 2 && <td className="count gap" data-label="Float minus topspin">{signed(floatTopspinDifference(team.float, team.topspin))}</td>}
-                  </tr>
-                </tfoot>
-              </table>
+          {view === 'players' && canManage ? <a className="button primary" href="#/roster">Add players</a>
+            : !range.all ? <button onClick={range.clear}>All practices</button> : view !== 'passing' && canManage ? <a className="button" href="#/import">Import Excel</a> : null}
+        </section>
+      ) : (
+        <div className={`workspace${showCourt || !beside ? ' single' : ''}`}>
+          <section className="panel matrix" aria-label={title}>
+            <div className="tools">
+              <h2>{title} <span className={`count-tag${shown.length === inView.length ? ' all' : ''}`}>{shown.length === inView.length ? shown.length : `${shown.length} of ${inView.length}`}</span></h2>
+              {focus && (
+                <Segments label="View" value={court ? 'court' : 'table'} onChange={(v) => setCourt(v === 'court')} options={[{ value: 'table', label: phone ? 'List' : 'Table' }, { value: 'court', label: 'Court' }]} />
+              )}
+              {phone && !showCourt && (
+                <div className="phone-sort">
+                  <select aria-label="Sort by" value={sort.id} onChange={(e) => move(() => setSort({ id: e.target.value, first: true }))}>
+                    <option value="player">Number</option>
+                    {columns.filter((c) => c.value).map((c) => <option key={c.id} value={c.id}>{c.skill ? SHORT[c.skill] : c.spoken ?? c.head}</option>)}
+                  </select>
+                  <button className="square" aria-label={sort.first ? 'Reverse the order' : 'Back to the usual order'} onClick={() => move(() => setSort({ ...sort, first: !sort.first }))}><Icon name={(sort.id === 'player') === sort.first ? 'up' : 'down'} /></button>
+                </div>
+              )}
+              <div className="tools-end">
+                {view === 'passing' && range.serve}
+                {!showCourt && (
+                  <>
+                    <label className="search"><Icon name="search" size={17} /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" aria-label="Search players by name or number" autoComplete="off" /></label>
+                    <button className="square" aria-label="Table display" title="Table display" onClick={() => setOpen({ kind: 'display' })}><Icon name="sliders" /></button>
+                  </>
+                )}
+                {view === 'passing' && canManage && <button aria-label="Targets" title="Passing targets" onClick={() => setOpen({ kind: 'targets' })}><Icon name="target" /><span className="long">Targets</span></button>}
+              </div>
+            </div>
+            {showCourt ? (
+              <div className="court-panel">
+                {view === 'passing' && !filter.serveType && <Segments label="Serve on the court" value={lead} onChange={setLead} options={[{ value: 'topspin', label: 'Topspin' }, { value: 'float', label: 'Float' }]} />}
+                <Court board={model.boards[focus]} query={writeFilter(filter)} />
+              </div>
+            ) : shown.length === 0 ? (
+              <div className="empty"><h3>No matching players</h3><button onClick={() => setSearch('')}>Clear search</button></div>
+            ) : phone ? <PhoneList {...list} /> : <RankingTable {...list} />}
+            <div className="matrix-foot">
+              <p className="badges"><span className="badge strong">Strong</span><span className="badge middle">In between</span><span className="badge low">Needs work</span><span className="badge limited">Few</span></p>
+              <button className="link" onClick={openGuide}>Scoring guide</button>
+              <p className="quiet" data-testid="scope">
+                {view === 'players' || view === 'passing'
+                  ? <>{repCount(reps)}{chosen.length > 0 && <> from {[dated > 0 && count(dated, 'practice'), undated && 'undated Excel totals'].filter(Boolean).join(' and ')}</>}.</>
+                  : 'Totals from the Excel workbook, which have no dates.'}
+                {view !== 'short-court' && ` Ranks need ${settings.minReps} reps.`}
+                {(view === 'players' || view === 'passing') && drafts > 0 && ` ${count(drafts, 'unfinished practice')} not included.`}
+                {(view === 'players' || view === 'passing') && !range.all && sessions.some((s) => s.localDate === null) && filter.sessionId === null && ' Excel reps without a date are left out of this range.'}
+                {view === 'players' && missingTotals && ' Attack, serve and short court have no dates, so they show for all practices only.'}
+              </p>
             </div>
           </section>
-        )}
-        <section>
-          <h2>Targets</h2>
-          <p>Set the averages you want and the report marks each passer. {member ? 'The whole team sees the same targets.' : 'They stay on this device.'}</p>
-          {canManage ? <TargetsForm repository={repository} settings={settings} onSaved={reload} /> : <p>An admin sets the targets.</p>}
-        </section>
-      </main>
-    </>
+          {!showCourt && beside && <aside className="panel inspector" aria-label="Selected player">{profile ?? <p className="empty">No player selected</p>}</aside>}
+        </div>
+      )}
+
+      {open?.kind === 'profile' && !beside && profile && <Sheet title="Player profile" onClose={() => setOpen(null)}>{profile}</Sheet>}
+      {open?.kind === 'detail' && (open.id === null || opened) && (
+        <SkillDetail skill={open.skill} player={opened} model={model} settings={settings} onClose={() => setOpen(null)} onProfile={opened && !beside ? () => setOpen({ kind: 'profile' }) : undefined} />
+      )}
+      {open?.kind === 'compare' && <Sheet title="Compare players" wide onClose={() => setOpen(null)}><Comparison model={model} a={open.a} b={open.b} onChange={(a, b) => setOpen({ kind: 'compare', a, b })} /></Sheet>}
+      {open?.kind === 'targets' && <Sheet title="Passing targets" onClose={() => setOpen(null)}><TargetsForm repository={repository} settings={settings} onSaved={reload} /></Sheet>}
+      {open?.kind === 'display' && (
+        <Sheet title="Table display" onClose={() => setOpen(null)}>
+          <div className="choices-list" role="group" aria-label="Show beside each result">
+            {DISPLAYS.map((d) => (
+              <button key={d.value} aria-pressed={d.value === display} onClick={() => { localStorage.setItem(DISPLAY_KEY, d.value); setDisplay(d.value); setOpen(null) }}>
+                <span><b>{d.label}</b><small>{d.about}</small></span>{d.value === display && <Icon name="check" />}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+    </Page>
   )
 }
