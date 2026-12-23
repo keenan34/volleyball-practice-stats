@@ -43,6 +43,13 @@ async function everySize(page: Page, name: string, sizes: readonly (readonly [nu
   expect.soft(bad).toEqual([])
 }
 
+/** Opens every Breakdown in the phone list. */
+async function openAll(page: Page) {
+  const all = page.locator('.phone-list details')
+  await expect(all.first()).toBeVisible()
+  await all.evaluateAll((e) => { for (const d of e) (d as HTMLDetailsElement).open = true })
+}
+
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await loadSeason(page)
@@ -71,7 +78,7 @@ for (const view of ['passing', 'attacking', 'serving', 'short-court']) {
     await everySize(page, view)
     if (view === 'short-court') return
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.locator('.phone-list details').evaluateAll((e) => { for (const d of e) (d as HTMLDetailsElement).open = true })
+    await openAll(page)
     await everySize(page, `${view} breakdown`, SIZES.filter(([w]) => w <= 750))
   })
 }
@@ -153,7 +160,7 @@ test('larger text reflows instead of being cut', async ({ page }) => {
   await expect(page.locator('h1')).toBeVisible()
   await everySize(page, 'overview, text doubled', [[320, 800], [390, 844], [750, 900]])
   await page.goto('/#/reports?view=attacking')
-  await page.locator('.phone-list details').evaluateAll((e) => { for (const d of e) (d as HTMLDetailsElement).open = true })
+  await openAll(page)
   await everySize(page, 'attacking, text doubled', [[320, 800], [390, 844]])
 })
 
