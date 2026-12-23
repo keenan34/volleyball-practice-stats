@@ -17,7 +17,8 @@ function practiceRows(bundles: readonly PracticeBundle[], only: ServeType | null
   for (const { practice, drills, receptions } of bundles) {
     for (const drill of drills) {
       const reps = receptions.filter((r) => r.drillId === drill.id)
-      for (const { playerId, label } of drill.lineup) {
+      for (const { playerId, label, active } of drill.lineup) {
+        if (!active && !reps.some((r) => r.playerId === playerId)) continue
         for (const serveType of SERVE_TYPES) {
           if (only && serveType !== only) continue
           const m = scoreReps(reps, { playerId, serveType })

@@ -18,7 +18,7 @@ async function check(page: Page, where: string): Promise<string[]> {
     const name = (e: Element) => `${e.tagName}.${e.getAttribute('class') ?? ''} "${(e.textContent ?? '').trim().slice(0, 30)}"`
     for (const e of scope.querySelectorAll('button, a, h1, h2, h3, th, td, b, strong, small, input, select, [data-qa-fit], [data-qa-skill], text')) {
       const r = e.getBoundingClientRect()
-      if (r.width === 0 || e.closest('.sr, .long, .skip, .menu, details:not([open]) > :not(summary)') || getComputedStyle(e).visibility === 'hidden') continue
+      if (r.width === 0 || e.closest('.sr, .passer-name strong, .long, .skip, .menu, details:not([open]) > :not(summary)') || getComputedStyle(e).visibility === 'hidden') continue
       if (r.left < -1 || r.right > wide + 1) out.push(`off screen: ${name(e)}`)
       const inner = e.matches('select, input, svg *') ? 0 : e.scrollWidth - e.clientWidth
       if (e.clientWidth > 0 && inner > 1) out.push(`cut off by ${inner}: ${name(e)}`)
@@ -137,11 +137,15 @@ test('every other screen fits', async ({ page }) => {
   }
 })
 
-test('recording fits, and a long name is never cut', async ({ page }) => {
+test('recording fits, and a long name never changes the row height', async ({ page }) => {
   await page.goto('/#/new')
+  await page.getByRole('button', { name: 'Everyone' }).click()
   await page.getByRole('button', { name: 'Float' }).click()
   await page.getByRole('button', { name: 'Start recording' }).click()
   await expect(page.locator('.passer')).toHaveCount(16)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  const heights = await page.locator('.passer').evaluateAll((e) => e.map((x) => Math.round(x.getBoundingClientRect().height)))
+  expect(new Set(heights).size).toBe(1)
   await everySize(page, 'recording')
   const small = await page.locator('.grade').evaluateAll((e) => e.filter((x) => { const r = x.getBoundingClientRect(); return r.width < 48 || r.height < 48 }).length)
   expect(small).toBe(0)

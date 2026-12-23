@@ -1,4 +1,4 @@
-import type { Change, Reception } from '../storage/types'
+import type { Change, Drill, Reception } from '../storage/types'
 import type { HistoryData, PracticeData, RosterData } from './types'
 
 /** Field order does not matter: the server returns fields in its own order. */
@@ -30,6 +30,13 @@ function rows<T extends { id: string }>(
 const lastEdit = (rep: Reception, changes: readonly Change[]) =>
   changes.filter((c) => c.receptionId === rep.id).reduce((max, c) => (c.changedAt > max ? c.changedAt : max), '')
 
+/** Passers added on either device are kept. Losing one would leave their reps without an owner. */
+function bothDrills(base: Drill | undefined, mine: Drill, theirs: Drill): Drill {
+  const keyed = (d?: Drill) => (d?.lineup ?? []).map((e) => ({ id: e.playerId, e }))
+  // Sides swapped, so this device's order comes first.
+  return { ...mine, lineup: rows(keyed(base), keyed(theirs), keyed(mine), (_, m) => m).map((x) => x.e) }
+}
+
 /**
  * Combines two devices' work on one practice. Reps from both are kept. If both edited the same
  * rep, the later edit wins, and the log keeps both.
@@ -55,7 +62,7 @@ export function mergePractice(base: PracticeData | null, mine: PracticeData, the
   })
   return {
     practice: pick(base?.practice, mine.practice, theirs.practice, (m) => m)!,
-    drills: rows(base?.drills, mine.drills, theirs.drills),
+    drills: rows(base?.drills, mine.drills, theirs.drills, (m, t) => bothDrills(base?.drills.find((d) => d.id === m.id), m, t)),
     receptions: placed,
     changes: rows(base?.changes, mine.changes, theirs.changes),
   }

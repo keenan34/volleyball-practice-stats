@@ -329,8 +329,25 @@ export class DexiePracticeRepository implements PracticeRepository {
 
   /** The rep and its history entry are written together or not at all. */
   async apply(op: Operation): Promise<'applied' | 'duplicate'> {
-    const { practices, drills, receptions, changes } = this.db
-    return this.db.transaction('rw', [practices, drills, receptions, changes, this.db.outbox], async () => {
+    const { practices, drills, receptions, changes, players } = this.db
+    return this.db.transaction('rw', [practices, drills, receptions, changes, players, this.db.outbox], async () => {
+      if (op.kind === 'set-lineup') {
+        const drill = await this.openDrill(op.drillId)
+        const ids = op.lineup.map((e) => e.playerId)
+        if (new Set(ids).size !== ids.length) throw new ValidationError('A passer is listed twice.')
+        if (!op.lineup.some((e) => e.active)) throw new ValidationError('Choose at least one passer.')
+        if (drill.lineup.some((e) => !ids.includes(e.playerId))) throw new ValidationError('A passer already in this drill is missing.')
+        const old = new Map(drill.lineup.map((e) => [e.playerId, e]))
+        const found = await players.bulkGet(ids)
+        const lineup = op.lineup.map(({ playerId, active }, i) => {
+          const [was, p] = [old.get(playerId), found[i]]
+          if (was) return { ...was, active }
+          if (!p) throw new ValidationError('A chosen player no longer exists.')
+          return { playerId, label: p.displayName, jersey: p.jersey, active }
+        })
+        await drills.update(op.drillId, { lineup })
+        return 'applied'
+      }
       if (op.kind === 'set-serve') {
         if (!isServeType(op.serveType)) throw new ValidationError('Unknown serve type.')
         await this.openDrill(op.drillId)

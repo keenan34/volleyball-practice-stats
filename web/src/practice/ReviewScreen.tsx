@@ -31,7 +31,7 @@ function DrillReport({ drill, reps, draft }: { drill: Drill; reps: Reception[]; 
   const byServe = SERVE_TYPES.map((serveType) => ({ serveType, m: scoreReps(reps, { serveType }) }))
   const difference = floatTopspinDifference(byServe[0]!.m, byServe[1]!.m)
   const played = drill.lineup.filter((e) => reps.some((r) => r.playerId === e.playerId && r.voidedAt === null))
-  const idle = drill.lineup.filter((e) => !played.includes(e))
+  const idle = drill.lineup.filter((e) => e.active && !played.includes(e))
   const path = `#/practice/${drill.practiceId}/drill/${drill.id}`
   return (
     <section className="panel drill" aria-label={drill.name}>
