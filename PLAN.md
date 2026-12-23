@@ -40,7 +40,7 @@ Stop after M1a.
 | Decision | Proposed default | What to check with the coach |
 |---|---|---|
 | Entry device | One coach on one landscape iPad | Which device, how many passers on court, and how often do they rotate? |
-| Recording | One tap on a player’s 0–3 grade button | What does each grade mean? Is an untouched ace assigned to a passer? |
+| Recording | One tap on a player’s 0–3 grade button | An untouched ace is a 0 for the passer closest to the ball. Is one that hits the tape and rolls over a team 0, with no passer? (Likely, not confirmed. The app cannot record a team rep yet.) |
 | Serve type | Sticky Float/Topspin switch, shown in large text beside the grid. | Does “Tops” always mean topspin? Do drills mix serve types? |
 | Practice data | Keep each new rep. Keep historical Excel totals separate. | Are the current workbook totals cumulative? What dates and drills do they cover? |
 | Match data | Use an approved sample export when available | Which files can staff export? Are reception codes and video times included? |
@@ -246,7 +246,19 @@ The device keeps the working copy, so recording never waits for the network. `we
 - [x] Roster editing moved to Admin. Reports open on a Players tab with everyone’s main numbers and photos. Photos are stored with the roster in the private database, never in this repository.
 - [x] Every screen fits a phone from 360 px wide, checked by `web/tests/e2e/phone.spec.ts`. The iPad layout is unchanged.
 - [x] Better and worse at a glance: a court where the net is the team average, ranks and colors for every skill, a two-player comparison, and practice reports that rank passers against their usual average. Home lists Excel days as practices. `web/src/reports/board.ts` holds the ranking rules. A practice ranks anyone with 5 reps, which the coach has not confirmed.
+- [x] Frontend redesign in LFC red and black. The app opens on Player analytics (`#/`), practices are at `#/practices` and the roster at `#/roster`, where only admins can edit. `web/src/reports/reportModel.ts` feeds the table, phone list, player panel, comparison and overview export. Attack, serve and short court totals have no dates, so a shorter range shows none of them. `web/tests/e2e/layout.spec.ts` checks every screen and dialog from 320 to 2048 px. Scoring, storage, sync and access rules did not change.
 - [ ] Record serving, attacking and short court during practice. The Figma file offers these on the new practice screen.
+- [ ] Import VolleyMetrics match files (DVW), then show practice against match for each player. Waiting for one real file, kept in `private/`.
+
+  Pass grades, for practice and matches alike (the coach’s definition, December 2026):
+
+  | Grade | Meaning | VolleyMetrics |
+  |---|---|---|
+  | 3 | The middle can be set | Perfect, positive |
+  | 2 | No middle, but both pins can still be set | No clear word. Possibly the `!` code. Check in a real file. |
+  | 1 | Poor | Poor |
+  | 0 | Overpass or error. An untouched ace is a 0 for the passer closest to the ball. | Overpass, error. Check whether an untouched ace names a passer. |
+
 - [ ] Seasons. Server-side backups need a billing account, so until then use **Backup** in the app.
 - [ ] Agree with staff on who may export data and how long to keep it.
 
@@ -279,7 +291,7 @@ Keep this section current across Claude Code and Codex sessions.
 | Design | Nine-screen Figma flow with a single-rep demonstration |
 | Next task | Sign in on the iPad, add coaches, then the pilot |
 | Pilot assumptions | One recorder, landscape tablet, 0–3 passing scale |
-| Open questions | Grade definitions, color bands and sample-size limit, roster workflow, export access, video timing and retention |
+| Open questions | Color bands and sample-size limit, roster workflow, export access, video timing and retention |
 | Implementation evidence | 2026-12-22: M1 and the passing import are built. 75 unit tests and 16 Chrome browser tests pass; WebKit runs all but the offline and update tests. The real workbook was imported locally in Chrome and its team averages matched the sheet. The owner reported that the coach approved using real data on the device, and that M1a works on their iPad. Not yet done: M1b, M1c and the import on a physical iPad |
 | Coach feedback | Add the date, observation, change and outcome after each trial |
 

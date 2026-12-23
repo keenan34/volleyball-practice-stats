@@ -29,3 +29,8 @@ playwright-report/
 .claude/
 dist-emulator/
 *-debug.log
+
+# Design reference: kept on this computer only
+LFC-REDESIGN.md
+LFC-Design-Pack.zip
+lfc-design/

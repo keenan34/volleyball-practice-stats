@@ -3,7 +3,7 @@ import type { AttackContext, HistoricalStat, History, Player, StatKind } from '.
 export type StatView = 'attacking' | 'serving' | 'short-court'
 export type ReportView = 'players' | 'passing' | StatView
 export const VIEWS: { view: ReportView; label: string }[] = [
-  { view: 'players', label: 'Players' },
+  { view: 'players', label: 'Overview' },
   { view: 'passing', label: 'Passing' }, { view: 'attacking', label: 'Attacking' },
   { view: 'serving', label: 'Serving' }, { view: 'short-court', label: 'Short court' },
 ]

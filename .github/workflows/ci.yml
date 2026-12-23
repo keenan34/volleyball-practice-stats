@@ -60,6 +60,7 @@ jobs:
       matrix:
         include:
           - project: chrome
+          - project: firefox
           - project: webkit-ipad
     runs-on: ubuntu-latest
     # Browsers are preinstalled. Keep this version equal to @playwright/test in package-lock.json.

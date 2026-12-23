@@ -8,7 +8,7 @@ const serve = (page: Page, name: string) => page.getByRole('group', { name: 'Ser
 
 async function start(page: Page, extraPlayers = 0) {
   await page.goto('/')
-  await page.getByRole('link', { name: 'Take stats' }).click()
+  await page.getByRole('link', { name: 'New practice' }).click()
   await expect(page.getByRole('list', { name: 'Lineup' }).getByRole('listitem')).toHaveCount(3)
   for (let i = 1; i <= extraPlayers; i++) {
     await page.getByLabel('Player name').fill(`Demo ${i}`)
@@ -54,6 +54,7 @@ test('records, undoes, survives reload, finishes and exports', async ({ page }) 
   await page.getByRole('link', { name: 'Practices', exact: true }).click()
   await expect(page.getByText('View report')).toHaveCount(1)
   await expect(page.getByText('Resume')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'New practice' })).toBeVisible()
 })
 
 test('follows the seven-step example in PLAN.md section 6', async ({ page }) => {
@@ -148,7 +149,7 @@ test('backs up, then restores onto a new device', async ({ page, browser }) => {
   await other.getByRole('button', { name: 'Restore this backup' }).click()
   await expect(other.getByText('Added 1 practice.')).toBeVisible()
   await other.getByRole('link', { name: 'Practices', exact: true }).click()
-  await other.getByText('Resume').click()
+  await other.getByRole('main').getByText('Resume').click()
   await expect(other.getByTestId('last-entry')).toHaveText('Passer 12 / Float / 1')
   await other.context().close()
 })
@@ -215,7 +216,7 @@ test('warns about a failed write and saves it on retry', async ({ page }) => {
 
 test('reopens offline with saved reps @offline', async ({ page, context }) => {
   await page.goto('/')
-  await expect(page.getByText('Ready to use offline')).toBeVisible()
+  await expect(page.locator('#app-menu')).toContainText('Ready to use offline')
   await start(page, 7)
   for (let i = 1; i <= 7; i++) await tap(page, `Demo ${i}`, i % 4)
   await saved(page)

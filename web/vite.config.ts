@@ -12,9 +12,9 @@ export default defineConfig({
       injectRegister: false,
       manifest: {
         id: '/',
-        name: 'LFC Pass Stats',
-        short_name: 'Pass Stats',
-        description: 'Courtside volleyball passing stats, saved on your device.',
+        name: 'LFC Volleyball',
+        short_name: 'LFC Volleyball',
+        description: 'Volleyball practice stats, recorded courtside and saved on your device.',
         start_url: '/',
         display: 'standalone',
         background_color: '#0b0b0c',

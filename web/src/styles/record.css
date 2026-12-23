@@ -1,0 +1,101 @@
+/*
+  Recording. Float is home whites and topspin is away blacks: the whole screen changes,
+  so a forgotten serve switch is obvious without reading anything. Nothing here waits for an animation.
+*/
+.live {
+  --field: #fff; --on: #0b0b0c; --soft: #595b63; --head: #0b0b0c; --tile: #ececef; --press: #0b0b0c; --press-ink: #fff; --mark-line: var(--red);
+  height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: var(--field); color: var(--on);
+}
+.live.topspin { --field: #0b0b0c; --on: #fff; --soft: #b9bac1; --head: var(--red); --tile: #2b2b2f; --press: #fff; --press-ink: #0b0b0c; --mark-line: #ff4a63; }
+.live button { border: 0; min-height: 48px; min-width: 48px; transition: none; }
+.live .grade, .live .strip button, .live-head button { font-weight: 650; }
+.jersey { display: inline-grid; place-items: center; flex: none; width: 2.4rem; height: 2.2rem; border-radius: 6px; background: var(--nav); color: #fff; font-size: 1.05rem; font-weight: 750; letter-spacing: -0.03em; }
+.live-head {
+  display: flex; align-items: center; gap: 8px; background: var(--head); color: #fff;
+  padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left));
+}
+.live-head h1 { flex: 1; min-width: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.live-head h1 span { display: block; font-size: 0.86rem; font-weight: 450; letter-spacing: 0; }
+.live-head > button { background: rgb(255 255 255 / 16%); color: #fff; }
+.topspin .live-head > button { background: rgb(0 0 0 / 28%); }
+.serve-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.serve-switch button { min-height: 48px; font-size: 1rem; }
+.serve-switch [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.live-head .serve-switch { width: 280px; }
+.live-head .serve-switch button { background: rgb(255 255 255 / 16%); color: #fff; font-size: 1.15rem; font-weight: 700; }
+.topspin .live-head .serve-switch button { background: rgb(0 0 0 / 28%); }
+.live-head .serve-switch [aria-pressed='true'] { background: #fff; color: #0b0b0c; }
+.topspin .live-head .serve-switch [aria-pressed='true'] { background: #0b0b0c; color: #fff; }
+.live-head :focus-visible { outline-color: #fff; }
+
+.live-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.grid { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); }
+.passer { flex: 1 0 48px; max-height: 104px; display: grid; gap: 8px; align-items: stretch; grid-template-columns: auto minmax(6.5rem, 1.2fr) repeat(4, minmax(56px, 1fr)); }
+.passer .jersey { height: 100%; width: 68px; border-radius: 8px; font-size: 1.75rem; background: var(--on); color: var(--field); }
+.passer-name { display: flex; flex-direction: column; justify-content: center; min-width: 0; line-height: 1.25; padding-left: 4px; }
+.passer-name strong { font-weight: 650; overflow-wrap: anywhere; line-height: 1.15; }
+.passer-name span { color: var(--soft); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.surname { display: none; }
+.live .grade { position: relative; height: 100%; padding: 0; background: var(--tile); color: var(--on); overflow: hidden; }
+.grade b { font-size: 1.7rem; font-weight: 750; line-height: 1; }
+.grade small { position: absolute; top: 5px; right: 8px; font-size: 0.78rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+.grade i { position: absolute; left: 0; bottom: 0; height: 5px; background: var(--on); }
+.live .grade.latest { box-shadow: inset 0 0 0 3px var(--mark-line); }
+.live .grade:active { background: var(--press); color: var(--press-ink); }
+
+.strip { display: flex; align-items: center; gap: 1rem; background: var(--tile); padding: 8px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+.last { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; }
+.save-state { flex: 1; color: var(--soft); font-size: 0.86rem; }
+.live .strip button { background: var(--on); color: var(--field); min-width: 120px; min-height: 52px; font-size: 1rem; }
+.strip.failed { background: var(--red); color: #fff; }
+.topspin .strip.failed { background: #fff; color: var(--red-deep); }
+.strip.failed .save-state { color: inherit; font-weight: 700; }
+
+.log { width: min(400px, 46vw); display: flex; flex-direction: column; min-height: 0; background: #fff; color: var(--ink); border-left: 4px solid var(--red); padding-right: env(safe-area-inset-right); }
+.log > h2 { padding: 14px 14px 8px; }
+.log-empty { padding: 0.5rem 14px; color: var(--secondary); }
+.log button:not(.rep, .primary) { border: 1px solid var(--control); }
+.bulk { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 10px 14px; }
+.bulk p { width: 100%; font-size: 0.9rem; font-weight: 600; }
+.bulk .primary { flex: 1; padding: 0 0.6rem; }
+.reps { flex: 1; overflow-y: auto; }
+.reps > li { border-top: 1px solid var(--row-line); }
+.reps > li.marked { background: #ffe3e7; }
+.rep { width: 100%; display: flex; gap: 10px; justify-content: flex-start; text-align: left; padding: 6px 14px; background: none; border-radius: 0; }
+.live .rep { min-height: 56px; }
+.rep-name { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.rep-name > span, .rep time { font-weight: 450; font-size: 0.8125rem; color: var(--secondary); }
+.rep > b { font-size: 1.35rem; width: 1.2ch; text-align: right; }
+.removed :is(.rep > b, .rep strong) { text-decoration: line-through; color: var(--secondary); }
+.removed .jersey { background: var(--secondary); }
+.editor { display: grid; gap: 10px; padding: 4px 14px 16px; }
+.choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.choices.passers { grid-template-columns: repeat(5, 1fr); }
+.live .choices button { padding: 0; min-width: 0; font-size: 1.1rem; }
+.choices [aria-pressed='true'] { background: var(--ink); color: #fff; }
+.editor .actions button { flex: 1; }
+.history { display: grid; gap: 2px; font-size: 0.8125rem; color: var(--secondary); }
+
+@media (max-width: 760px) {
+  .live-head { flex-wrap: wrap; }
+  .live-head .serve-switch { order: 1; width: 100%; }
+  .log { position: absolute; inset: 0; width: auto; z-index: 1; }
+  .live .strip button { min-width: 84px; }
+  .strip { gap: 0.7rem; padding-left: 12px; }
+}
+@media (max-width: 620px) {
+  .grid { gap: 5px; padding: 6px 8px; }
+  .passer { flex-basis: 58px; grid-template-columns: 80px repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .passer .jersey { grid-area: 1 / 1; width: 100%; height: 100%; align-items: start; padding-top: 4px; font-size: 1.1rem; line-height: 1; }
+  .passer-name { grid-area: 1 / 1; display: block; align-self: end; z-index: 1; padding: 0 3px 4px; text-align: center; pointer-events: none; }
+  .passer-name > :not(.surname) { display: none; }
+  .surname { display: block; color: var(--field); font-size: 0.7rem; font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  .surname.tiny { font-size: 0.6rem; line-height: 1; }
+  .save-state { font-size: 0.78rem; line-height: 1.25; }
+  .last { font-size: 0.95rem; }
+}
+@media (max-height: 420px) and (min-width: 621px) {
+  .live-head { padding-block: 4px; }
+  .strip { padding-block: 4px; }
+  .live .strip button { min-height: 44px; }
+}

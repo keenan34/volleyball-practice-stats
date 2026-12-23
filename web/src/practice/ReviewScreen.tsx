@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
-import { formatDate, repCount } from '../app/HomeScreen'
+import { formatDate, repCount } from '../app/format'
 import { go, message, useLoad, whileNotRecording } from '../app/hooks'
-import { Confirm, Jersey, Missing, PageHead } from '../app/ui'
+import { Confirm, Face, Missing, Note, Page, type Said } from '../app/ui'
 import { repCsv, repCsvFilename } from '../exports/repCsv'
 import { summaryCsv, summaryFilename } from '../exports/summaryCsv'
 import { saveFile } from '../exports/saveFile'
@@ -21,8 +21,8 @@ function Cells({ m }: { m: PassingMetrics }) {
       <td className="count" data-label="Reps">{m.reps}</td>
       <td className="bar-cell"><GradeBar m={m} /></td>
       {GRADES.map((g) => <td key={g} data-label={`Grade ${g}`}>{m[`n${g}`]}</td>)}
-      <td className="extra">{formatRate(m.zeroRate)}</td>
-      <td className="extra">{formatRate(m.grade2PlusRate)}</td>
+      <td className="extra-rate">{formatRate(m.zeroRate)}</td>
+      <td className="extra-rate">{formatRate(m.grade2PlusRate)}</td>
     </>
   )
 }
@@ -34,7 +34,7 @@ function DrillReport({ drill, reps, draft }: { drill: Drill; reps: Reception[]; 
   const idle = drill.lineup.filter((e) => !played.includes(e))
   const path = `#/practice/${drill.practiceId}/drill/${drill.id}`
   return (
-    <section className="drill" aria-label={drill.name}>
+    <section className="panel drill" aria-label={drill.name}>
       <header>
         <h2>{drill.name}</h2>
         {draft && (
@@ -51,7 +51,7 @@ function DrillReport({ drill, reps, draft }: { drill: Drill; reps: Reception[]; 
               <th scope="col">Passer</th><th scope="col">Serve</th>
               <th scope="col">Average</th><th scope="col">Reps</th><th scope="col" className="bar-cell">Grades</th>
               {GRADES.map((g) => <th key={g} scope="col" className={`key k${g}`}>{g}</th>)}
-              <th scope="col">Grade 0</th><th scope="col">Grade 2+</th>
+              <th scope="col" className="extra-rate">Grade 0</th><th scope="col" className="extra-rate">Grade 2+</th>
             </tr>
           </thead>
           {played.map((e) => (
@@ -59,7 +59,7 @@ function DrillReport({ drill, reps, draft }: { drill: Drill; reps: Reception[]; 
               {SERVE_TYPES.map((serveType, i) => (
                 <tr key={serveType}>
                   {i === 0 && (
-                    <th scope="rowgroup" rowSpan={2}><Jersey number={e.jersey} label={e.label} />{e.label}</th>
+                    <th scope="rowgroup" rowSpan={2}><span className="who"><Face number={e.jersey} label={e.label} />{e.label}</span></th>
                   )}
                   <td>{SERVE_LABEL[serveType]}</td>
                   <Cells m={scoreReps(reps, { playerId: e.playerId, serveType })} />
@@ -94,10 +94,10 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
   const { data, error, reload } = useLoad(
     useCallback(() => repository.getPractice(practiceId), [repository, practiceId]),
   )
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [note, setNote] = useState<Said>(null)
   const [asking, setAsking] = useState<'finish' | 'discard' | null>(null)
   if (error || data === null) return <Missing error={error} />
-  if (!data) return <main className="page"><p>Opening report…</p></main>
+  if (!data) return <Page title="Practice report" />
 
   const { practice, drills, receptions } = data
   const draft = practice.status === 'draft'
@@ -122,7 +122,7 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
       reload()
     })
   const discard = () =>
-    change('Could not discard.', () => repository.discardPractice(practiceId), () => go('/'))
+    change('Could not discard.', () => repository.discardPractice(practiceId), () => go('/practices'))
   const save = async (name: string, text: () => string) => {
     try {
       const result = await saveFile(name, text())
@@ -133,29 +133,27 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
   }
 
   return (
-    <>
-      <PageHead title={draft ? 'Practice so far' : 'Practice report'} sub={formatDate(practice.localDate)}>
-        <a href="#/">Practices</a>
+    <Page title={draft ? 'Practice so far' : 'Practice report'} sub={formatDate(practice.localDate)} actions={(
+      <>
         <button onClick={() => save(repCsvFilename(data), () => repCsv(data))}>Export reps</button>
         <button onClick={() => save(summaryFilename(practice), () => summaryCsv([data]))}>Export summary</button>
         {draft ? (
           <>
-            <a href={`#/practice/${practiceId}/new-drill`}>Add a drill</a>
+            <a className="button" href={`#/practice/${practiceId}/new-drill`}>Add a drill</a>
             <button className="primary" onClick={() => setAsking('finish')}>Finish practice</button>
           </>
         ) : (
           <button onClick={reopen}>Reopen practice</button>
         )}
-      </PageHead>
-      <main className="page wide">
-        {note && <p className={note.bad ? 'alert' : 'note'} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
+      </>
+    )}>
+        <Note note={note} />
         {total > 0 && <PracticeBoard repository={repository} bundle={data} />}
         {drills.length > 1 && <p data-testid="practice-total">{repCount(total)} across {drills.length} drills</p>}
         {drills.map((drill) => (
           <DrillReport key={drill.id} drill={drill} draft={draft} reps={receptions.filter((r) => r.drillId === drill.id)} />
         ))}
-        {draft && <button className="discard" onClick={() => setAsking('discard')}>Discard this practice</button>}
-      </main>
+        {draft && <div><button className="discard" onClick={() => setAsking('discard')}>Discard this practice</button></div>}
       {asking === 'finish' && (
         <Confirm title="Finish this practice?" action="Finish" onConfirm={finish} onCancel={() => setAsking(null)}>
           <p>It moves to your finished practices. You can reopen it later to fix a rep.</p>
@@ -166,6 +164,6 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
           <p>This permanently deletes {repCount(total)} from this device. It cannot be undone.</p>
         </Confirm>
       )}
-    </>
+    </Page>
   )
 }

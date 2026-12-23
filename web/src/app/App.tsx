@@ -1,83 +1,66 @@
 import { useCallback } from 'react'
-import { ImportScreen } from '../importing/ImportScreen'
-import { LiveScreen } from '../practice/LiveScreen'
-import { NewDrillScreen } from '../practice/NewDrillScreen'
-import { ReviewScreen } from '../practice/ReviewScreen'
-import { PlayerScreen } from '../reports/PlayerScreen'
-import { CompareScreen } from '../reports/CompareScreen'
-import { PlayersScreen } from '../reports/PlayersScreen'
-import { ReportScreen } from '../reports/ReportScreen'
-import { VIEWS, type StatView } from '../reports/stats'
-import { StatsScreen } from '../reports/StatsScreen'
 import { BringScreen } from '../cloud/BringScreen'
 import { useTeam } from '../cloud/session'
 import { TeamScreen } from '../cloud/TeamScreen'
+import { ImportScreen } from '../importing/ImportScreen'
+import { LiveScreen } from '../practice/LiveScreen'
+import { NewDrillScreen } from '../practice/NewDrillScreen'
+import { PracticesScreen } from '../practice/PracticesScreen'
+import { ReviewScreen } from '../practice/ReviewScreen'
+import { CompareScreen } from '../reports/CompareScreen'
+import { PlayerScreen } from '../reports/PlayerScreen'
+import { ReportScreen } from '../reports/ReportScreen'
+import { VIEWS } from '../reports/stats'
+import { RosterScreen } from '../roster/RosterScreen'
 import type { DexiePracticeRepository } from '../storage/dexieRepository'
+import type { Team } from '../storage/types'
 import { BackupScreen } from './BackupScreen'
-import { HomeScreen } from './HomeScreen'
-import { useAppShell, useLoad, useRoute } from './hooks'
+import { useAppShell, useLoad, useRoute, type Route } from './hooks'
+import { Shell } from './Shell'
+import { Page } from './ui'
+
+function Screen({ repository, route, team }: { repository: DexiePracticeRepository; route: Exclude<Route, { screen: 'live' }>; team: Team }) {
+  const { member, canManage } = useTeam()
+  switch (route.screen) {
+    case 'practices': return <PracticesScreen repository={repository} />
+    case 'roster': return <RosterScreen repository={repository} />
+    case 'team': return <TeamScreen repository={repository} />
+    case 'backup': return <BackupScreen repository={repository} />
+    case 'bring': return member && <BringScreen repository={repository} />
+    case 'import': return canManage ? <ImportScreen repository={repository} /> : <Page title="Import Excel" narrow><p>Only an admin can import the workbook.</p></Page>
+    case 'new': return <NewDrillScreen key="new" repository={repository} team={team} practiceId={null} />
+    case 'new-drill': return <NewDrillScreen key={route.practiceId} repository={repository} team={team} practiceId={route.practiceId} />
+    case 'review': return <ReviewScreen key={route.practiceId} repository={repository} practiceId={route.practiceId} />
+    case 'reports': {
+      if (route.playerId) return <PlayerScreen key={route.playerId} repository={repository} playerId={route.playerId} query={route.query} />
+      // #/reports?view=attacking and so on. Without a view it is the passing report, as earlier links expect.
+      const asked = new URLSearchParams(route.query).get('view')
+      if (asked === 'compare') return <CompareScreen repository={repository} query={route.query} />
+      return <ReportScreen repository={repository} query={route.query} view={VIEWS.find((v) => v.view === asked)?.view ?? 'passing'} />
+    }
+  }
+}
 
 export function App({ repository }: { repository: DexiePracticeRepository }) {
   const route = useRoute()
   const shell = useAppShell()
-  const { member, version, canManage } = useTeam()
-  // #/reports?view=attacking and so on. Anything else is the passing report.
-  const asked = route.screen === 'reports' && !route.playerId ? new URLSearchParams(route.query).get('view') : null
-  const showPlayers = asked === 'players'
-  const showCompare = asked === 'compare'
-  const statView = VIEWS.some((v) => v.view === asked) && asked !== 'passing' && !showPlayers ? (asked as StatView) : null
   const { data: team, error } = useLoad(useCallback(() => repository.initialize(), [repository]))
-
   if (error) {
     return (
-      <main className="page">
-        <h1>This device’s storage could not be opened</h1>
+      <Page title="This device’s storage could not be opened" narrow>
         <p className="alert" role="alert">{error}</p>
         <p>Close other tabs of this app, leave private browsing, then reload. Do not clear website data.</p>
-        <button className="primary" onClick={() => location.reload()}>Reload</button>
-      </main>
+        <div><button className="primary" onClick={() => location.reload()}>Reload</button></div>
+      </Page>
     )
   }
-  if (!team) return <main className="page"><p>Opening saved practices…</p></main>
-
+  if (!team) return <main className="page"><p className="opening">Opening saved practices…</p></main>
+  if (route.screen === 'live') {
+    return <LiveScreen key={`${route.practiceId}/${route.drillId}`} repository={repository} practiceId={route.practiceId} drillId={route.drillId} showLog={route.showLog} />
+  }
   return (
-    <>
-      {shell.updateReady && route.screen !== 'live' && (
-        <div className="update" role="status">
-          <span>A new version is ready. Saved practices are kept.</span>
-          <button onClick={shell.applyUpdate}>Update now</button>
-        </div>
-      )}
-      {route.screen === 'home' && <HomeScreen key={version} repository={repository} offline={shell.offline} />}
-      {route.screen === 'team' && <TeamScreen repository={repository} />}
-      {route.screen === 'bring' && member && <BringScreen repository={repository} />}
-      {route.screen === 'import' && canManage && <ImportScreen repository={repository} />}
-      {route.screen === 'backup' && <BackupScreen repository={repository} />}
-      {showCompare && route.screen === 'reports' && <CompareScreen repository={repository} query={route.query} />}
-      {showPlayers && <PlayersScreen repository={repository} />}
-      {statView && <StatsScreen key={statView} repository={repository} view={statView} />}
-      {route.screen === 'reports' && !statView && !showPlayers && !showCompare &&
-        (route.playerId ? (
-          <PlayerScreen key={route.playerId} repository={repository} playerId={route.playerId} query={route.query} />
-        ) : (
-          <ReportScreen repository={repository} query={route.query} />
-        ))}
-      {route.screen === 'new' && <NewDrillScreen key="new" repository={repository} team={team} practiceId={null} />}
-      {route.screen === 'new-drill' && (
-        <NewDrillScreen key={route.practiceId} repository={repository} team={team} practiceId={route.practiceId} />
-      )}
-      {route.screen === 'live' && (
-        <LiveScreen
-          key={`${route.practiceId}/${route.drillId}`}
-          repository={repository}
-          practiceId={route.practiceId}
-          drillId={route.drillId}
-          showLog={route.showLog}
-        />
-      )}
-      {route.screen === 'review' && (
-        <ReviewScreen key={route.practiceId} repository={repository} practiceId={route.practiceId} />
-      )}
-    </>
+    <Shell repository={repository} route={route} offline={shell.offline} update={shell.updateReady ? shell.applyUpdate : null}>
+      <Screen repository={repository} route={route} team={team} />
+    </Shell>
   )
 }

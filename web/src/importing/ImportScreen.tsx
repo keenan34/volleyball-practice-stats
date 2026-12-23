@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type ChangeEvent } from 'react'
 import { message, useLoad } from '../app/hooks'
-import { Confirm, PageHead } from '../app/ui'
+import { Confirm, Note, Page, type Said } from '../app/ui'
 import type { Player, PracticeRepository, StatKind } from '../storage/types'
 import {
   buildHistory, duplicates, matchJersey, matchName, misfits, readPassing, sum, type Matches, type PassingWorkbook,
@@ -45,7 +45,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
   )
   const [opened, setOpened] = useState<Opened | null>(null)
   const [separate, setSeparate] = useState(false)
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [note, setNote] = useState<Said>(null)
   const [removing, setRemoving] = useState(false)
   const players = (data?.players ?? []).filter((p) => p.active)
 
@@ -86,7 +86,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
     if (!plan?.history) return
     try {
       await repository.saveHistory(plan.history)
-      setNote({ text: `Imported ${total(plan.history).toLocaleString('en-US')} reps. Open Reports to see them.` })
+      setNote({ text: `Imported ${total(plan.history).toLocaleString('en-US')} reps. Open Analytics to see them.` })
       setOpened(null)
       reload()
     } catch (e) {
@@ -107,17 +107,10 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
   const left = opened && [...Object.entries(opened.matches.names), ...Object.entries(opened.matches.jerseys)].filter(([, id]) => !id).map(([k]) => k)
 
   return (
-    <>
-      <PageHead title="Import Excel">
-        <a href="#/">Practices</a>
-        <a href="#/reports?view=players">Reports</a>
-      </PageHead>
-      <main className="page">
-        {(note || error) && (
-          <p className={error || note?.bad ? 'alert' : 'note'} role={error || note?.bad ? 'alert' : 'status'}>{error ?? note?.text}</p>
-        )}
+    <Page title="Import Excel" narrow>
+        <Note note={note} error={error} />
         {data?.history && (
-          <section>
+          <section className="panel card">
             <h2>Already imported</h2>
             <p>
               <strong>{total(data.history).toLocaleString('en-US')} reps</strong> from {data.history.batch.fileName}. Importing again
@@ -127,17 +120,17 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
             <button onClick={() => setRemoving(true)}>Remove Excel history</button>
           </section>
         )}
-        <section>
+        <section className="panel card">
           <h2>Choose the workbook</h2>
           <p>
             Reads passing, attacking, serving and short court totals. The file is read on this device and never
-            uploaded. Add your <a href="#/team">roster</a> first so names can be matched.
+            uploaded. Add your <a href="#/roster">roster</a> first so names can be matched.
           </p>
           <label className="file">Choose Excel file<input type="file" accept=".xlsx" onChange={choose} /></label>
         </section>
         {opened && (
           <>
-            <section>
+            <section className="panel card">
               <h2>Check the names</h2>
               <MatchList title="Names in the workbook" map={opened.matches.names} players={players} onChange={(names) => set({ names })} />
               {Object.keys(opened.matches.jerseys).length > 0 && (
@@ -149,7 +142,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
               {left && left.length > 0 && <p className="alert" role="alert">Not matched, so left out: {left.join(', ')}.</p>}
             </section>
             {plan && (
-              <section>
+              <section className="panel card">
                 <h2>Ready to import</h2>
                 {plan.problem ? <p className="alert" role="alert">{plan.problem}</p> : plan.history && (
                   <>
@@ -188,12 +181,11 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
             )}
           </>
         )}
-      </main>
       {removing && (
         <Confirm title="Remove Excel history?" action="Remove" onConfirm={remove} onCancel={() => setRemoving(false)}>
           <p>Practices recorded in the app stay. You can import the workbook again later.</p>
         </Confirm>
       )}
-    </>
+    </Page>
   )
 }

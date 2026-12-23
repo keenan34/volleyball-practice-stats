@@ -39,7 +39,7 @@ for (const when of ['during the first visit', 'while the drill is open', 'before
   test(`an update released ${when} waits for the coach @offline`, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('lfc-local-only', '1'))
     await page.goto(url)
-    await expect(page.getByText('Ready to use offline')).toBeVisible()
+    await expect(page.locator('#app-menu')).toContainText('Ready to use offline')
     await page.goto(`${url}#/new`)
     await page.getByRole('button', { name: 'Float' }).click()
     await page.getByRole('button', { name: 'Start recording' }).click()

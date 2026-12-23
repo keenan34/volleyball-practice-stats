@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { repCount } from '../app/HomeScreen'
+import { repCount } from '../app/format'
 import { useLoad, useRecordingLock, useWakeLock } from '../app/hooks'
-import { Jersey, Missing, PageHead } from '../app/ui'
+import { Jersey, Missing, Page } from '../app/ui'
 import { GRADES, scoreReps, SERVE_LABEL } from '../scoring/scoring'
 import type { Drill, PracticeRepository } from '../storage/types'
 import { DrillRecorder } from './recorder'
@@ -20,12 +20,9 @@ export function LiveScreen(props: Props) {
   const held = useRecordingLock(props.practiceId)
   if (!held) {
     return (
-      <>
-        <PageHead title="Open in another tab"><a href="#/">Practices</a></PageHead>
-        <main className="page">
-          <p role="status">This practice is open in another tab. Close it there and recording will continue here.</p>
-        </main>
-      </>
+      <Page title="Open in another tab" narrow actions={<a className="button" href="#/practices">Practices</a>}>
+        <p role="status">This practice is open in another tab. Close it there and recording will continue here.</p>
+      </Page>
     )
   }
   // Loads only after the lock is held, so it always starts from the latest saved reps.
@@ -46,7 +43,7 @@ function LiveLoader({ repository, practiceId, drillId, showLog }: Props) {
     if (data === null) location.replace(`#/practice/${practiceId}/review`)
   }, [data, practiceId])
   if (error) return <Missing error={error} />
-  if (!data) return <main className="page"><p>Opening drill…</p></main>
+  if (!data) return <main className="page"><p className="opening">Opening drill…</p></main>
   return <LiveGrid {...data} repository={repository} practiceId={practiceId} startWithLog={showLog} />
 }
 
@@ -98,7 +95,7 @@ function LiveGrid({
                 <Jersey number={jersey} label={label} />
                 <div className="passer-name">
                   <strong>{label}</strong>
-                  <b className="surname" aria-hidden="true">{label.split(' ').at(-1)}</b>
+                  <b className={`surname${(label.split(' ').at(-1) ?? '').length > 12 ? ' tiny' : ''}`} aria-hidden="true">{label.split(' ').at(-1)}</b>
                   <span>{m.meanGrade === null ? 'No reps' : `${m.meanGrade.toFixed(2)} avg, ${repCount(m.reps)}`}</span>
                 </div>
                 {GRADES.map((grade) => {

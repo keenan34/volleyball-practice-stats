@@ -7,7 +7,7 @@ test.use({ viewport: { width: 360, height: 740 } })
 async function fits(page: Page, screen: string) {
   const found = await page.evaluate(() => ({
     page: document.documentElement.scrollWidth - innerWidth,
-    sideways: [...document.querySelectorAll('.table-scroll, .report-tabs')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className),
+    sideways: [...document.querySelectorAll('.report-tabs, .phone-list, .lanes, dialog')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className),
     small: [...document.querySelectorAll('button, nav a')].filter((e) => {
       const r = e.getBoundingClientRect()
       return r.width > 0 && (r.height < 40 || r.width < 40)
@@ -17,11 +17,14 @@ async function fits(page: Page, screen: string) {
 }
 
 test('every screen fits a phone', async ({ page }) => {
-  await page.goto('/#/team')
+  await page.goto('/#/roster')
+  await page.getByRole('button', { name: 'Add players' }).click()
   await page.getByLabel('Roster text').fill('4 Avery Stonebridge-Hall\n7 Jordan Pike')
   await page.getByRole('button', { name: 'Add 2 players' }).click()
   await expect(page.getByRole('status')).toContainText('Added 2 players')
-  await fits(page, 'admin')
+  await fits(page, 'add players')
+  await page.getByRole('button', { name: 'Close' }).click()
+  await fits(page, 'roster')
 
   await page.goto('/#/import')
   await expect(page.getByRole('heading', { name: 'Import Excel' })).toBeVisible()
@@ -51,20 +54,20 @@ test('every screen fits a phone', async ({ page }) => {
 
   for (const view of ['players', 'passing', 'attacking', 'serving', 'short-court']) {
     await page.goto(`/#/reports?view=${view}`)
-    await expect(page.locator('tbody tr').first()).toBeVisible()
+    await expect(page.locator('.phone-list li').first()).toBeVisible()
     await fits(page, view)
   }
-  await page.locator('tbody').getByRole('link', { name: 'Avery' }).click()
+  await page.getByRole('button', { name: /^Avery Stonebridge-Hall #4/ }).click()
+  await fits(page, 'player sheet')
+  await page.getByRole('link', { name: 'Full profile' }).click()
   await expect(page.getByRole('heading', { name: 'By practice' })).toBeVisible()
   await fits(page, 'player')
   await page.getByRole('link', { name: 'Compare with a teammate' }).click()
-  await expect(page.getByRole('heading', { name: 'Compare players' })).toBeVisible()
   await expect(page.locator('.duels li').first()).toBeVisible()
   await fits(page, 'compare')
-  for (const [path, heading] of [['/#/', 'Finished practices'], ['/#/backup', 'Backup']] as const) {
-    await page.goto(path)
+  for (const [path, heading] of [['practices', 'Finished practices'], ['backup', 'Backup'], ['team', 'Account']] as const) {
+    await page.goto(`/#/${path}`)
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
-    if (path === '/#/') await expect(page.locator('.court')).toBeVisible()
     await fits(page, heading)
   }
 })

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
-import { formatDate, repCount } from '../app/HomeScreen'
+import { formatDate, repCount } from '../app/format'
 import { message, useLoad } from '../app/hooks'
-import { PageHead } from '../app/ui'
+import { Note, Page, type Said } from '../app/ui'
 import { DexiePracticeRepository } from '../storage/dexieRepository'
 import { bringPractices, localPractices } from './bring'
 import { useTeam } from './session'
@@ -20,7 +20,7 @@ export function BringScreen({ repository }: { repository: DexiePracticeRepositor
   const local = useMemo(() => new DexiePracticeRepository(), [])
   const { data, error, reload } = useLoad(useCallback(() => localPractices(local, repository), [local, repository]))
   const [picked, setPicked] = useState<Record<string, boolean>>({})
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
+  const [note, setNote] = useState<Said>(null)
   const chosen = new Set(data?.filter((p) => picked[p.id] ?? !p.demo).map((p) => p.id))
   const add = async () => {
     try {
@@ -34,11 +34,9 @@ export function BringScreen({ repository }: { repository: DexiePracticeRepositor
     }
   }
   return (
-    <>
-      <PageHead title="Add earlier practices"><a href="#/">Practices</a></PageHead>
-      <main className="page">
-        {(note || error) && <p className={error || note?.bad ? 'alert' : 'note'} role={error || note?.bad ? 'alert' : 'status'}>{error ?? note?.text}</p>}
-        <section className="stack">
+    <Page title="Add earlier practices" narrow>
+        <Note note={note} error={error} />
+        <section className="panel card">
           <p>
             These were recorded on this device before you signed in. Choose the real ones to share with the
             team. Practices that used only demo passers start unticked. Your originals stay on this device.
@@ -53,11 +51,10 @@ export function BringScreen({ repository }: { repository: DexiePracticeRepositor
           {data && data.length > 0 && (
             <div className="actions">
               <button className="primary" disabled={chosen.size === 0} onClick={add}>Add {chosen.size} to the team</button>
-              <button onClick={() => { hideBringNotice(); location.hash = '/' }}>Leave them here</button>
+              <button onClick={() => { hideBringNotice(); location.hash = '/practices' }}>Leave them here</button>
             </div>
           )}
         </section>
-      </main>
-    </>
+    </Page>
   )
 }

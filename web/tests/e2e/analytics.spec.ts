@@ -1,0 +1,81 @@
+import { expect, test } from '@playwright/test'
+import { loadSeason } from '../fixtures/season'
+
+test.beforeEach(async ({ page }) => { await loadSeason(page) })
+const names = '.rankings tbody th b'
+
+test('sorts, searches and selects without losing the place', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/')
+  const rows = page.locator('.rankings tbody tr')
+  await expect(rows).toHaveCount(17)
+  await page.getByRole('columnheader', { name: 'Topspin' }).getByRole('button').click()
+  await expect(page.getByRole('columnheader', { name: 'Topspin' })).toHaveAttribute('aria-sort', 'descending')
+  await expect(rows.first()).toContainText('1st')
+  await page.getByRole('columnheader', { name: 'Topspin' }).getByRole('button').click()
+  await expect(page.getByRole('columnheader', { name: 'Topspin' })).toHaveAttribute('aria-sort', 'ascending')
+  await expect(rows.first()).not.toContainText('Few')
+
+  await page.getByRole('searchbox').fill('ibanez')
+  await expect(page.locator(names)).toHaveText(['José Ibáñez'])
+  await expect(rows.first()).toContainText('3rd') // The rank is still against the whole team.
+  await page.getByRole('searchbox').fill('nobody')
+  await expect(rows).toHaveCount(0)
+  await page.getByRole('searchbox').fill('')
+  await page.getByRole('button', { name: /^Milo Hart #1/ }).click()
+  await expect(page.locator('.rankings tbody tr.selected')).toContainText('Milo Hart')
+
+  // Passing keeps the chosen player, and Back returns.
+  await page.getByRole('link', { name: 'Passing', exact: true }).click()
+  await expect(page.getByRole('heading', { name: /^Passing \d/ })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Player rankings' })).toBeVisible()
+})
+
+test('dialogs hand focus back to what opened them', async ({ page }) => {
+  await page.goto('/#/')
+  for (const name of [/^Milo Hart, Topspin/, 'Compare players', 'Table display']) {
+    const opener = page.getByRole('button', { name })
+    await opener.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(opener).toBeFocused()
+  }
+})
+
+test('no winner is named without enough reps on both sides', async ({ page }) => {
+  await page.goto('/#/reports?view=compare&a=season-player-1&b=season-player-11')
+  await expect(page.locator('.duels li')).toHaveCount(5)
+  await expect(page.locator('.duels li').first().getByText(', leads')).toHaveCount(0)
+})
+
+test('a new screen opens at the top and Back keeps the place', async ({ page }) => {
+  await page.goto('/#/')
+  await expect(page.locator('.rankings tbody tr')).toHaveCount(17)
+  await page.evaluate(() => scrollTo(0, 500))
+  await page.getByRole('banner').getByRole('link', { name: 'Roster' }).evaluate((a: HTMLElement) => a.click())
+  await expect(page.getByRole('heading', { name: 'Roster' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+})
+
+test('sorting and choosing a player feel instant, and reduced motion is still', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#/')
+  await expect(page.locator('.rankings tbody tr')).toHaveCount(17)
+  const time = (selector: string) => page.evaluate(async (s) => {
+    const times: number[] = []
+    for (let i = 0; i < 7; i++) {
+      const start = performance.now()
+      const all = document.querySelectorAll<HTMLElement>(s)
+      all[i % all.length]!.click()
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
+      times.push(performance.now() - start)
+    }
+    return times.sort((a, b) => a - b)[3]!
+  }, selector)
+  expect(await time('.rankings thead button')).toBeLessThan(100)
+  expect(await time('.rankings tbody .who')).toBeLessThan(100)
+  expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0)
+})

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { buildBoard, isPassing, PRACTICE_MIN_REPS, type Entry } from '../reports/board'
-import { Court, Ladder, SkillSwitch } from '../reports/Court'
+import { Court, Ladder, Segments, SkillSwitch } from '../reports/Court'
 import { buildSessions, scoreSessions } from '../reports/passing'
 import { useReport } from '../reports/useReport'
 import { SERVE_LABEL, SERVE_TYPES, type ServeType } from '../scoring/scoring'
@@ -10,6 +10,7 @@ import type { PracticeBundle, PracticeRepository } from '../storage/types'
 export function PracticeBoard({ repository, bundle }: { repository: PracticeRepository; bundle: PracticeBundle }) {
   const { report } = useReport(repository, '')
   const [picked, setPicked] = useState<ServeType | null>(null)
+  const [court, setCourt] = useState(false)
   if (!report) return null
   // An unfinished practice is scored here too, but only on its own page.
   const today = buildSessions([{ ...bundle, practice: { ...bundle.practice, status: 'finished' } }], null, report.players)
@@ -26,16 +27,19 @@ export function PracticeBoard({ repository, bundle }: { repository: PracticeRepo
   const [best, lowest] = [board.ranked[0], board.ranked.at(-1)]
   const jump = board.ranked.map((e) => ({ e, by: change(e) ?? 0 })).sort((a, b) => b.by - a.by)[0]
   return (
-    <section aria-label="Who passed well">
+    <section className="panel card" aria-label="Who passed well">
+      <div className="board-tools">
+      <h2>Who passed well</h2>
       {recorded.length > 1 && <SkillSwitch skills={recorded} value={serve} onChange={(s) => isPassing(s) && setPicked(s)} />}
-      <p className="answer">
+      {best && <Segments label="View" value={court ? 'court' : 'list'} onChange={(v) => setCourt(v === 'court')} options={[{ value: 'list', label: 'List' }, { value: 'court', label: 'Court' }]} />}
+      </div>
+      <p>
         {best && lowest
           ? <>Best on {SERVE_LABEL[serve].toLowerCase()}: <strong>{best.label}</strong>, {best.text}.{best !== lowest && <> Lowest: <strong>{lowest.label}</strong>, {lowest.text}.</>}</>
           : `Nobody has ${PRACTICE_MIN_REPS} ${SERVE_LABEL[serve].toLowerCase()} reps in this practice yet.`}
       </p>
       {jump && jump.by >= 0.005 && <p>Most improved: <strong>{jump.e.label}</strong>, {jump.by.toFixed(2)} better than usual.</p>}
-      {best && <Court board={board} />}
-      <Ladder board={board} change={change} />
+      {best && court ? <Court board={board} /> : <Ladder board={board} change={change} />}
     </section>
   )
 }

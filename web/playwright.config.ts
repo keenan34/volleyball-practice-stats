@@ -24,7 +24,8 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], ...landscape, channel: process.env.CI ? undefined : 'chrome' },
     },
     ...(process.env.CI
-      ? [{ name: 'webkit-ipad', use: { ...devices['iPad (gen 7) landscape'] }, grepInvert: /@offline/ }]
+      ? [{ name: 'firefox', use: { ...devices['Desktop Firefox'], ...landscape }, grepInvert: /@offline/ },
+        { name: 'webkit-ipad', use: { ...devices['iPad (gen 7) landscape'] }, grepInvert: /@offline/ }]
       : []),
   ],
 })

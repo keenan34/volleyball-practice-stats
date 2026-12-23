@@ -18,6 +18,8 @@ export interface ReportFilter {
   sessionId: string | null
   from: string | null
   to: string | null
+  /** Only this many of the newest dated practices. */
+  last: number | null
   serveType: ServeType | null
 }
 
@@ -91,10 +93,12 @@ export function readFilter(query: string): ReportFilter {
   const q = new URLSearchParams(query)
   const date = (key: string) => (isDate(q.get(key)) ? q.get(key) : null)
   const serve = q.get('serve')
+  const last = Number(q.get('last'))
   return {
     sessionId: q.get('practice') || null,
     from: date('from'),
     to: date('to'),
+    last: Number.isInteger(last) && last > 0 ? last : null,
     serveType: isServeType(serve) ? serve : null,
   }
 }
@@ -104,18 +108,25 @@ export function writeFilter(f: ReportFilter): string {
   if (f.sessionId) q.set('practice', f.sessionId)
   if (f.from) q.set('from', f.from)
   if (f.to) q.set('to', f.to)
+  if (f.last) q.set('last', String(f.last))
   if (f.serveType) q.set('serve', f.serveType)
   return q.size ? `?${q}` : ''
 }
 
 /** Dates are inclusive. Undated reps are left out as soon as a date is chosen. */
-export const filterSessions = (sessions: readonly Session[], f: ReportFilter): Session[] =>
-  sessions.filter(
+export function filterSessions(sessions: readonly Session[], f: ReportFilter): Session[] {
+  const newest = f.last ? new Set(sessions.filter((s) => s.localDate !== null).slice(-f.last)) : null
+  return sessions.filter(
     (s) =>
+      (!newest || newest.has(s)) &&
       (!f.sessionId || s.id === f.sessionId) &&
       (!f.from || (s.localDate !== null && s.localDate >= f.from)) &&
       (!f.to || (s.localDate !== null && s.localDate <= f.to)),
   )
+}
+
+/** True when nothing narrows the practices. Only then can undated Excel totals be shown beside them. */
+export const isAllPractices = (f: ReportFilter): boolean => !f.sessionId && !f.from && !f.to && !f.last
 
 export function scoreSessions(
   sessions: readonly Session[],

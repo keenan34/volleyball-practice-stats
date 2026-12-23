@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { go, message, useLoad } from '../app/hooks'
-import { Jersey, Missing, PageHead } from '../app/ui'
+import { Icon } from '../app/Icon'
+import { Face, Missing, Page } from '../app/ui'
 import { useTeam } from '../cloud/session'
 import { AddPlayerForm } from '../roster/AddPlayerForm'
 import type { ServeType } from '../scoring/scoring'
@@ -20,7 +21,8 @@ export function NewDrillScreen({
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const load = useCallback(async () => {
-    const players = (await repository.listPlayers()).filter((p) => p.active)
+    const number = (p: Player) => Number(p.jersey || 999)
+    const players = (await repository.listPlayers()).filter((p) => p.active).sort((a, b) => number(a) - number(b))
     if (!practiceId) return { players, usual: players.map((p) => p.id) }
     const practice = await repository.getPractice(practiceId)
     if (!practice) return null
@@ -66,12 +68,9 @@ export function NewDrillScreen({
     }
   }
   return (
-    <>
-      <PageHead title={practiceId ? 'Add a drill' : 'New practice'}>
-        <a href={practiceId ? `#/practice/${practiceId}/review` : '#/'}>Cancel</a>
-      </PageHead>
-      <main className="page setup">
-        <form id="setup" onSubmit={submit}>
+    <Page title={practiceId ? 'Add a drill' : 'New practice'} narrow actions={<a className="button" href={practiceId ? `#/practice/${practiceId}/review` : '#/practices'}>Cancel</a>}>
+      <div className="setup">
+        <form className="panel card" id="setup" onSubmit={submit}>
           {!practiceId && (
             <label>Date<input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></label>
           )}
@@ -82,7 +81,7 @@ export function NewDrillScreen({
           {error && <p className="alert" role="alert">{error}</p>}
           <button className="primary start" type="submit" disabled={saving}>Start recording</button>
         </form>
-        <section>
+        <section className="panel card">
           <h2>Passers</h2>
           <p className="quiet">They appear in this order during the drill.</p>
           {data && lineup.length === 0 && <p>No passers chosen.</p>}
@@ -92,11 +91,11 @@ export function NewDrillScreen({
               const name = player?.displayName ?? 'Loading…'
               return (
                 <li key={id}>
-                  <Jersey number={player?.jersey ?? ''} label={name} />
+                  <Face photo={player?.photo} number={player?.jersey ?? ''} label={name} />
                   <strong>{name}</strong>
-                  <button aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
-                  <button aria-label={`Move ${name} down`} disabled={i === lineup.length - 1} onClick={() => move(i, 1)}>↓</button>
-                  <button aria-label={`Remove ${name}`} onClick={() => setChosen(lineup.filter((x) => x !== id))}><span className="wide-only">Remove</span><span className="phone-only" aria-hidden="true">×</span></button>
+                  <button aria-label={`Move ${name} up`} disabled={i === 0} className="square" onClick={() => move(i, -1)}><Icon name="up" /></button>
+                  <button aria-label={`Move ${name} down`} disabled={i === lineup.length - 1} className="square" onClick={() => move(i, 1)}><Icon name="down" /></button>
+                  <button aria-label={`Remove ${name}`} className="square" title={`Remove ${name}`} onClick={() => setChosen(lineup.filter((x) => x !== id))}><Icon name="close" /></button>
                 </li>
               )
             })}
@@ -105,14 +104,14 @@ export function NewDrillScreen({
             <div className="bench">
               <h3>Not in this drill</h3>
               {bench.map((p) => (
-                <button key={p.id} onClick={() => setChosen([...lineup, p.id])}>Add {p.displayName}</button>
+                <button key={p.id} onClick={() => setChosen([...lineup, p.id])}><Icon name="plus" size={15} />Add {p.displayName}</button>
               ))}
             </div>
           )}
           <h3>New player</h3>
           {canManage ? <AddPlayerForm repository={repository} onAdded={added} /> : <p>Someone missing? Ask an admin to add them to the roster.</p>}
         </section>
-      </main>
-    </>
+      </div>
+    </Page>
   )
 }
