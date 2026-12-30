@@ -136,12 +136,51 @@ const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean)
 const plainNumber = (jersey: string) => jersey.trim().replace(/^0+(?=\d)/, '')
 const only = <T,>(list: T[]): T | null => (list.length === 1 ? list[0]! : null)
 
+const NICKNAME_GROUPS: readonly (readonly string[])[] = [
+  ['john', 'jack', 'johnny'],
+  ['william', 'bill', 'billy', 'will', 'willy', 'liam'],
+  ['robert', 'bob', 'bobby', 'rob', 'robbie'],
+  ['richard', 'rick', 'ricky', 'rich', 'richie'],
+  ['james', 'jim', 'jimmy', 'jamie'],
+  ['charles', 'chuck', 'charlie'],
+  ['edward', 'ed', 'eddie', 'ted', 'teddy'],
+  ['theodore', 'theo', 'ted', 'teddy'],
+  ['henry', 'hank', 'harry'],
+  ['joseph', 'josef', 'joe', 'joey'],
+  ['michael', 'mike', 'mikey', 'mick', 'mickey'],
+  ['thomas', 'tom', 'tommy'],
+  ['jacob', 'jake'],
+  ['anthony', 'tony'],
+  ['andrew', 'andy', 'drew'],
+  ['alexander', 'alex', 'xander'],
+  ['lawrence', 'larry'],
+  ['lucas', 'luke'],
+  ['oliver', 'ollie'],
+  ['elizabeth', 'liz', 'lizzy', 'beth', 'betty', 'eliza'],
+  ['margaret', 'maggie', 'meg', 'peggy'],
+  ['katherine', 'catherine', 'kate', 'katie', 'kathy', 'cathy'],
+  ['rebecca', 'becca', 'becky'],
+  ['abigail', 'abby'],
+  ['victoria', 'vicky', 'tori'],
+  ['madeline', 'maddie', 'maddy'],
+]
+
+const NICKNAMES = new Map<string, Set<string>>()
+for (const group of NICKNAME_GROUPS) {
+  for (const name of group) {
+    const set = NICKNAMES.get(name) ?? new Set<string>()
+    for (const other of group) set.add(other)
+    NICKNAMES.set(name, set)
+  }
+}
+
 export const matchJersey = (jersey: string, players: readonly Player[]): string | null =>
   only(players.filter((p) => p.active && plainNumber(p.jersey) === plainNumber(jersey)))?.id ?? null
 
 /**
- * A whole-word match first, then initials, then a nickname sharing its first three letters. Only if
- * unambiguous. In "Jo P" the last letter must fit the surname, so it never matches Jo Smith.
+ * A whole-word match first, then initials, then a common first-name nickname, then a nickname
+ * sharing its first three letters. Only if unambiguous. In "Jo P" the last letter must fit the
+ * surname, so it never matches Jo Smith.
  */
 export function matchName(name: string, players: readonly Player[]): string | null {
   let wanted = words(name)
@@ -155,6 +194,11 @@ export function matchName(name: string, players: readonly Player[]): string | nu
   if (exact.length > 0) return only(exact)?.id ?? null
   const initials = active.filter((p) => words(p.displayName).map((w) => w[0]).join('') === wanted[0])
   if (wanted[0]!.length > 1 && initials.length > 0) return only(initials)?.id ?? null
+  const nickname = active.filter((p) => {
+    const parts = words(p.displayName)
+    return wanted.every((w) => parts.includes(w) || (parts[0] !== undefined && (NICKNAMES.get(w)?.has(parts[0]) ?? false)))
+  })
+  if (nickname.length > 0) return only(nickname)?.id ?? null
   const start = wanted[0]?.slice(0, 3) ?? ''
   if (start.length < 3) return null
   return only(active.filter((p) => words(p.displayName).some((w) => w.startsWith(start))))?.id ?? null

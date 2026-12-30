@@ -157,6 +157,15 @@ describe('attacking, serving and short court', () => {
     expect(matchName('Max R', list)).toBeNull()
     expect(matchName('QT', list)).toBe('e')
   })
+  it('matches common first-name nicknames when unambiguous', () => {
+    const list = [player('c', '1', 'John Carter'), player('b', '7', 'Jack Brooks'), player('v', '6', 'Michael Vance'), player('r', '9', 'Alex Robert')]
+    expect(matchName('Jack C', list)).toBe('c')
+    expect(matchName('Jack B', list)).toBe('b')
+    expect(matchName('Jack Carter', list)).toBe('c')
+    expect(matchName('Mike', list)).toBe('v')
+    expect(matchName('Bob', list)).toBeNull()
+    expect(matchName('Jack', [player('c', '1', 'John Carter'), player('d', '2', 'John Davis')])).toBeNull()
+  })
   it('allows two spellings of a player in different tabs, but not in one table', () => {
     expect(duplicates(full(), FULL)).toBe(false)
     expect(duplicates(full(), { ...FULL, names: { Avery: 'j', Jo: 'j', 'Jo P': 'j' } })).toBe(true)
