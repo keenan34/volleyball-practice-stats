@@ -272,6 +272,8 @@ export interface PracticeRepository {
   reopenPractice(id: string): Promise<void>
   /** Permanently deletes an unfinished practice and everything in it. */
   discardPractice(id: string): Promise<void>
+  /** Permanently removes a finished practice and its reps. Only admins can do this for a team. */
+  deletePractice(id: string): Promise<void>
   listLineups(): Promise<SavedLineup[]>
   saveLineup(lineup: Omit<SavedLineup, 'updatedAt'>): Promise<SavedLineup>
   deleteLineup(id: string): Promise<void>

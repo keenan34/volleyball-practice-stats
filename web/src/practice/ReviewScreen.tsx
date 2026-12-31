@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useTeam } from '../cloud/session'
 import { formatDate, repCount } from '../app/format'
 import { go, message, useLoad, whileNotRecording } from '../app/hooks'
 import { Confirm, Face, Missing, Note, Page, type Said } from '../app/ui'
@@ -94,8 +95,9 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
   const { data, error, reload } = useLoad(
     useCallback(() => repository.getPractice(practiceId), [repository, practiceId]),
   )
+  const { member, canManage } = useTeam()
   const [note, setNote] = useState<Said>(null)
-  const [asking, setAsking] = useState<'finish' | 'discard' | null>(null)
+  const [asking, setAsking] = useState<'finish' | 'discard' | 'delete' | null>(null)
   if (error || data === null) return <Missing error={error} />
   if (!data) return <Page title="Practice report" />
 
@@ -123,6 +125,9 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
     })
   const discard = () =>
     change('Could not discard.', () => repository.discardPractice(practiceId), () => go('/practices'))
+  const remove = () =>
+    change('Could not delete.', () => repository.deletePractice(practiceId), () => go('/practices'))
+  const lost = `This permanently deletes ${repCount(total)} ${member ? 'for the whole team' : 'from this device'}. It cannot be undone.`
   const save = async (name: string, text: () => string) => {
     try {
       const result = await saveFile(name, text())
@@ -154,6 +159,7 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
           <DrillReport key={drill.id} drill={drill} draft={draft} reps={receptions.filter((r) => r.drillId === drill.id)} />
         ))}
         {draft && <div><button className="discard" onClick={() => setAsking('discard')}>Discard this practice</button></div>}
+        {!draft && canManage && <div><button className="discard" onClick={() => setAsking('delete')}>Delete this practice</button></div>}
       {asking === 'finish' && (
         <Confirm title="Finish this practice?" action="Finish" onConfirm={finish} onCancel={() => setAsking(null)}>
           <p>It moves to your finished practices. You can reopen it later to fix a rep.</p>
@@ -161,7 +167,12 @@ export function ReviewScreen({ repository, practiceId }: { repository: PracticeR
       )}
       {asking === 'discard' && (
         <Confirm title="Discard this practice?" action="Discard" onConfirm={discard} onCancel={() => setAsking(null)}>
-          <p>This permanently deletes {repCount(total)} from this device. It cannot be undone.</p>
+          <p>{lost}</p>
+        </Confirm>
+      )}
+      {asking === 'delete' && (
+        <Confirm title={`Delete the ${formatDate(practice.localDate)} practice?`} action="Delete" onConfirm={remove} onCancel={() => setAsking(null)}>
+          <p>{lost} Player averages will no longer include it.</p>
         </Confirm>
       )}
     </Page>

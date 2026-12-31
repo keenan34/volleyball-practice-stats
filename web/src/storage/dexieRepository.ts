@@ -460,13 +460,22 @@ export class DexiePracticeRepository implements PracticeRepository {
     })
   }
 
-  async discardPractice(id: string): Promise<void> {
+  discardPractice(id: string): Promise<void> {
+    return this.removePractice(id, 'draft')
+  }
+
+  deletePractice(id: string): Promise<void> {
+    return this.removePractice(id, 'finished')
+  }
+
+  /** Refuses if the practice was finished or reopened since the button was shown. */
+  private async removePractice(id: string, status: Practice['status']): Promise<void> {
     const { practices, drills, receptions, changes } = this.db
     await this.db.transaction('rw', [practices, drills, receptions, changes, this.db.outbox], async () => {
       const practice = await practices.get(id)
       if (!practice) return
-      if (practice.status !== 'draft') {
-        throw new ValidationError('A finished practice cannot be discarded.')
+      if (practice.status !== status) {
+        throw new ValidationError(status === 'draft' ? 'A finished practice cannot be discarded.' : 'This practice was reopened. Reload the page and try again.')
       }
       const ids = (await this.drillsOf(id)).map((d) => d.id)
       await changes.where('drillId').anyOf(ids).delete()

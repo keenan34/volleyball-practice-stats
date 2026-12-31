@@ -174,6 +174,24 @@ test('discards a practice only after confirmation', async ({ page }) => {
   await expect(page.getByText('Resume')).toHaveCount(0)
 })
 
+test('deletes a finished practice only after confirmation', async ({ page }) => {
+  await start(page)
+  await tap(page, 'Passer 08', 3)
+  await saved(page)
+  await page.getByRole('button', { name: 'Review' }).click()
+  await page.getByRole('button', { name: 'Finish practice' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
+  await page.getByRole('button', { name: 'Delete this practice' }).click()
+  await expect(page.getByText('permanently deletes 1 rep')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByTestId('team-total')).toBeVisible()
+  await page.getByRole('button', { name: 'Delete this practice' }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page.getByText('None yet')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('None yet')).toBeVisible()
+})
+
 test('requires a serve type', async ({ page }) => {
   await page.goto('/#/new')
   await page.getByRole('button', { name: 'Start recording' }).click()
