@@ -64,7 +64,7 @@ export function PracticesScreen({ repository }: { repository: PracticeRepository
     return () => removeEventListener(TEAM_DATA_EVENT, reload)
   }, [reload])
   const drafts = data?.filter((i) => i.practice.status === 'draft') ?? []
-  const finished = [...(report?.sessions ?? [])].reverse()
+  const finished = (report?.sessions ?? []).filter((s) => s.localDate !== null)
   return (
     <Page title="Practices" narrow actions={drafts.length > 0 && <a className="button" href="#/new"><Icon name="plus" />Start another practice</a>}>
       {(problem ?? error) && <p className="alert" role="alert">{problem ?? error}</p>}

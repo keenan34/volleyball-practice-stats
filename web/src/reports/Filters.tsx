@@ -40,7 +40,7 @@ export function useRange(path: string, filter: ReportFilter, sessions: readonly 
       <option value="">All practices</option>
       <option value="last">Last {filter.last ?? 5} practices</option>
       <option value="dates">Choose dates</option>
-      {[...sessions].reverse().map((s) => <option key={s.id} value={s.id}>{optionName(s, sessions)}</option>)}
+      {sessions.filter((s) => s.localDate !== null).map((s) => <option key={s.id} value={s.id}>{optionName(s, sessions)}</option>)}
     </select>
   )
   const context = (dates || chosen) && (

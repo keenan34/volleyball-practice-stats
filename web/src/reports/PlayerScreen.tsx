@@ -36,7 +36,7 @@ export function PlayerScreen({
   const serves = SERVE_TYPES.filter((s) => !filter.serveType || s === filter.serveType)
   const boards = SKILLS.map(({ skill, label: name }) => ({ skill, name, board: buildBoard(skill, { ...report, history: filterHistoryStats(report.history, chosen, filter) }) }))
     .flatMap((b) => { const me = b.board.entries.find((e) => e.playerId === playerId); return me ? [{ ...b, me }] : [] })
-  const own = chosen.filter((s) => s.passers.has(playerId)).reverse()
+  const own = chosen.filter((s) => s.localDate !== null && s.passers.has(playerId))
 
   return (
     <Page title={label} narrow sub={player ? about(player) : row?.jersey && `#${row.jersey}`}
@@ -98,36 +98,38 @@ export function PlayerScreen({
                 )
               })}
             </div>
-            <section className="panel card">
-              <h2>By practice</h2>
-              <div className="table-scroll">
-                <table className="sessions cards">
-                  <thead>
-                    <tr>
-                      <th scope="col">Practice</th>
-                      {serves.map((s) => [<th scope="col" key={s}>{SERVE_LABEL[s]}</th>, <th scope="col" key={`${s}n`}>Reps</th>])}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {own.map((session) => (
-                      <tr key={session.id}>
-                        <th scope="row">
-                          {session.source === 'app'
-                            ? <a href={`#/practice/${session.id}/review`}>{sessionName(session)}</a>
-                            : sessionName(session)}
-                        </th>
-                        {serves.map((s) => {
-                          const m = scoreSessions([session], { playerId, serveType: s })
-                          return m.meanGrade === null
-                            ? <td key={s} className="none" colSpan={2} data-label={SERVE_LABEL[s]}>No reps</td>
-                            : [<td key={s} className="mean" data-label={SERVE_LABEL[s]}>{formatGrade(m.meanGrade)}</td>, <td key={`${s}n`} className="count" data-label="Reps">{m.reps}</td>]
-                        })}
+            {own.length > 0 && (
+              <section className="panel card">
+                <h2>By practice</h2>
+                <div className="table-scroll">
+                  <table className="sessions cards">
+                    <thead>
+                      <tr>
+                        <th scope="col">Practice</th>
+                        {serves.map((s) => [<th scope="col" key={s}>{SERVE_LABEL[s]}</th>, <th scope="col" key={`${s}n`}>Reps</th>])}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+                    </thead>
+                    <tbody>
+                      {own.map((session) => (
+                        <tr key={session.id}>
+                          <th scope="row">
+                            {session.source === 'app'
+                              ? <a href={`#/practice/${session.id}/review`}>{sessionName(session)}</a>
+                              : sessionName(session)}
+                          </th>
+                          {serves.map((s) => {
+                            const m = scoreSessions([session], { playerId, serveType: s })
+                            return m.meanGrade === null
+                              ? <td key={s} className="none" colSpan={2} data-label={SERVE_LABEL[s]}>No reps</td>
+                              : [<td key={s} className="mean" data-label={SERVE_LABEL[s]}>{formatGrade(m.meanGrade)}</td>, <td key={`${s}n`} className="count" data-label="Reps">{m.reps}</td>]
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
           </>
         )}
         <PlayerStats repository={repository} playerId={playerId} query={query} />
