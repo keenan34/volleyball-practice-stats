@@ -6,11 +6,13 @@
 // My slideshow shows an uploaded web page in here. The sandbox and the headers in firebase.json keep it away from the app and the internet.
 if (parent !== window) {
   // Browsers often refuse full screen from inside a frame, so the app does it when the slideshow asks.
-  Element.prototype.requestFullscreen = () => { parent.postMessage('deck-full', '*'); return Promise.resolve() }
+  const ask = () => { parent.postMessage('deck-full', '*'); return Promise.resolve() }
+  const setup = `<script>Object.defineProperty(Element.prototype, 'requestFullscreen', { configurable: true, writable: true, value: ${ask} })<\/script>`
   addEventListener('message', (e) => {
     if (e.source !== parent || typeof e.data !== 'string') return
     document.open()
-    document.write(e.data)
+    // Added to the slideshow itself, after its doctype, because Safari forgets changes made before this.
+    document.write(e.data.replace(/^\s*(<!doctype[^>]*>)?/i, (start) => start + setup))
     document.close()
   })
   parent.postMessage('deck-ready', '*')
