@@ -232,6 +232,18 @@ test('a slideshow opens on its owner’s devices and nobody else’s', async ({ 
   await inside.getByRole('button', { name: 'First' }).click({ timeout: 20_000 })
   await expect(inside.getByRole('button', { name: 'Second' })).toBeVisible()
   await expect(inside.locator('p')).toHaveText('alone')
+  // Full screen, and the same where the browser has none.
+  const deckBox = two.locator('.deck')
+  await two.getByRole('button', { name: 'Full screen' }).click()
+  await expect(deckBox).toHaveClass(/filled/)
+  await two.evaluate(() => document.exitFullscreen())
+  await expect(deckBox).not.toHaveClass(/filled/)
+  await two.waitForTimeout(300) // Clicks are lost while the window is still changing size.
+  await two.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new Error('refused')) })
+  await two.getByRole('button', { name: 'Full screen' }).click()
+  expect(await deckBox.boundingBox()).toEqual({ x: 0, y: 0, width: 1024, height: 768 })
+  await two.getByRole('button', { name: 'Exit full screen' }).click()
+  await expect(deckBox).not.toHaveClass(/filled/)
   const coach = await device(browser, COACH)
   await synced(coach)
   await coach.goto('/#/slides')

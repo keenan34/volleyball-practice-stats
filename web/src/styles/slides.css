@@ -1,4 +1,8 @@
-.deck-frame { display: block; width: 100%; aspect-ratio: 16 / 10; max-height: 84vh; max-height: 84svh; border: 1px solid var(--row-line); border-radius: var(--radius-s); background: #fff; }
+.deck { position: relative; aspect-ratio: 16 / 10; max-height: 84vh; max-height: 84svh; border: 1px solid var(--row-line); border-radius: var(--radius-s); overflow: hidden; background: #fff; }
+.deck iframe { display: block; width: 100%; height: 100%; border: 0; }
+.deck.filled { position: fixed; inset: 0; z-index: 1000; width: auto; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: #0b0b0c; }
+.deck > button { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgb(23 23 26 / 70%); color: #fff; }
+.deck-open { overflow: hidden; }
 .slides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .slide-stage {
   display: block; width: 100%; height: auto; min-height: 12rem; padding: 0; overflow: hidden;
