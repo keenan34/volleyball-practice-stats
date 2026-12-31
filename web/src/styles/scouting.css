@@ -90,7 +90,7 @@
 .scout-heat-canvas, .scout-court-svg {
   position: absolute; inset: 0; width: 100%; height: 100%; display: block;
 }
-.scout-heat-canvas { image-rendering: auto; filter: blur(4px); }
+/* No CSS blur: it made this page very slow in the iPad browser engine. The map is already smooth. */
 
 .scout-court-foot {
   display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; justify-content: center;
