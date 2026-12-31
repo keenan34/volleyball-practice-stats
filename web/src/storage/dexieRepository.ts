@@ -7,6 +7,7 @@ import { SET_NAME_LENGTH, SET_NAMES_KEY, type SetName } from '../scouting/setNam
 import { refreshNotes } from '../scouting/insights'
 import type { OpponentRoster, ScoutingReport } from '../scouting/types'
 import { isLineup } from './lineupRules'
+import { repKey } from './repKey'
 import { settingsProblem } from './settings'
 import {
   StaleRevisionError,
@@ -344,9 +345,10 @@ export class DexiePracticeRepository implements PracticeRepository {
       if (counts.some((c) => [c.n0, c.n1, c.n2, c.n3].some((n) => !Number.isInteger(n) || n < 0))) {
         throw new ValidationError('The import has an invalid count.')
       }
+      const removed = (await importBatches.toArray())[0]?.removed
       await Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear(), historicalStats.clear()])
       const batchId = crypto.randomUUID()
-      await importBatches.add({ id: batchId, fileName, importedAt: new Date().toISOString() })
+      await importBatches.add({ id: batchId, fileName, importedAt: new Date().toISOString(), ...(removed && { removed }) })
       await historicalReps.bulkAdd(reps.map((r) => ({ ...r, id: crypto.randomUUID(), batchId })))
       await historicalCounts.bulkAdd(counts.map((c) => ({ ...c, id: crypto.randomUUID(), batchId })))
       await historicalStats.bulkAdd(stats.map((s) => ({ ...s, id: crypto.randomUUID(), batchId })))
@@ -358,6 +360,31 @@ export class DexiePracticeRepository implements PracticeRepository {
     await this.db.transaction('rw', [importBatches, historicalReps, historicalCounts, historicalStats, this.db.outbox], async () => {
       await this.touch('history')
       await Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear(), historicalStats.clear()])
+    })
+  }
+
+  async removeHistoryDay(localDate: string | null): Promise<void> {
+    const { importBatches, historicalReps, historicalCounts, historicalStats } = this.db
+    await this.db.transaction('rw', [importBatches, historicalReps, historicalCounts, historicalStats, this.db.outbox], async () => {
+      const [batch] = await importBatches.toArray()
+      const onDay = (r: { localDate?: string | null }) => (r.localDate ?? null) === localDate
+      const [reps, counts, stats] = [
+        await historicalReps.filter(onDay).toArray(), await historicalCounts.filter(onDay).toArray(), await historicalStats.filter(onDay).toArray(),
+      ]
+      if (!batch || reps.length + counts.length + stats.length === 0) throw new ValidationError('That practice was already deleted.')
+      const before = batch.removed ?? { reps: [], counts: [], stats: [] }
+      await importBatches.put({
+        ...batch,
+        removed: {
+          reps: [...before.reps, ...reps.map(repKey)],
+          counts: [...before.counts, ...counts.map(({ id: _, batchId: __, ...c }) => c)],
+          stats: [...before.stats, ...stats.map(({ id: _, batchId: __, ...s }) => s)],
+        },
+      })
+      await historicalReps.bulkDelete(reps.map((r) => r.id))
+      await historicalCounts.bulkDelete(counts.map((c) => c.id))
+      await historicalStats.bulkDelete(stats.map((s) => s.id))
+      await this.touch('history')
     })
   }
 

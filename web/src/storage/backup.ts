@@ -11,6 +11,12 @@ const VERSION = 4
 const TABLES = ['teams', 'players', 'practices', 'drills', 'receptions', 'changes', 'importBatches', 'historicalReps', 'historicalCounts', 'historicalStats', 'lineups', 'availability'] as const
 const ADDED_IN: Partial<Record<(typeof TABLES)[number], number>> = { importBatches: 2, historicalReps: 2, historicalCounts: 2, historicalStats: 3, lineups: 4, availability: 4 }
 
+const isRemoved = (v: unknown): boolean => {
+  const r = v as { reps?: unknown; counts?: unknown; stats?: unknown } | null
+  return typeof r === 'object' && r !== null && Array.isArray(r.reps) && r.reps.every((k) => typeof k === 'string') &&
+    [r.counts, r.stats].every((list) => Array.isArray(list) && list.every((x) => typeof x === 'object' && x !== null && typeof (x as { playerId?: unknown }).playerId === 'string'))
+}
+
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v)
 const text = (v: unknown): v is string => typeof v === 'string'
@@ -48,7 +54,7 @@ const VALID: Record<(typeof TABLES)[number], (r: Row) => boolean> = {
       (e) => isRow(e) && text(e.playerId) && text(e.label) && text(e.jersey) && typeof e.active === 'boolean',
     ),
   receptions: isReception,
-  importBatches: (r) => text(r.fileName) && time(r.importedAt),
+  importBatches: (r) => text(r.fileName) && time(r.importedAt) && (r.removed === undefined || isRemoved(r.removed)),
   historicalReps: (r) =>
     text(r.batchId) && text(r.playerId) && isServeType(r.serveType) && isGrade(r.grade) && Number.isInteger(r.order) &&
     (r.localDate === null || (text(r.localDate) && /^\d{4}-\d{2}-\d{2}$/.test(r.localDate))) && text(r.sourceCell),

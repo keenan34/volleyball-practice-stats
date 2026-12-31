@@ -31,6 +31,8 @@ legend { padding: 0 0 0.4rem; font-weight: 700; }
 .practice { display: grid; grid-template-columns: 7.5rem minmax(8rem, 1fr) minmax(9rem, 1.3fr) 7.8rem; align-items: center; gap: 0.5rem 1.2rem; min-height: 66px; padding: 0.7rem 20px; text-decoration: none; }
 .practice.draft { grid-template-columns: 7.5rem minmax(0, 1fr) auto; box-shadow: inset 3px 0 var(--red); }
 .practice:hover { background: var(--band); }
+.with-delete { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.with-delete .discard { min-height: 44px; padding-inline: 0.5rem 20px; }
 .practice small, .who small, .practice time small, .undated { color: var(--secondary); font-weight: 450; }
 .practice-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .practice-name strong { font-weight: 650; }
@@ -93,6 +95,7 @@ legend { padding: 0 0 0.4rem; font-weight: 700; }
   .recent li { grid-template-columns: minmax(0, 1fr); }
   .listing > header { padding: 14px 14px 10px; }
   .practice, .practice.draft { grid-template-columns: minmax(0, 1fr) auto; padding: 0.75rem 14px; gap: 0.35rem 0.75rem; }
+  .with-delete .discard { padding-inline: 0.25rem 14px; }
   .practice .practice-name { grid-row: 2; grid-column: 1; }
   .practice .go { grid-row: 1 / span 2; grid-column: 2; }
   .practice-lane { grid-column: 1 / -1; }
