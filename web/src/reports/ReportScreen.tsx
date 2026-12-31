@@ -148,6 +148,12 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
     <Page title="Player analytics" hideTitle={phone} actions={(
       <>
         {range.picker}
+        {positions.length > 0 && (
+          <select className="pos-filter" aria-label="Position" value={position} onChange={(e) => setPosition(e.target.value as Role | '')}>
+            <option value="">All pos.</option>
+            {positions.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
+        )}
         <button onClick={save} disabled={empty} aria-label="Export"><Icon name="download" /><span className="long">Export</span></button>
         <button className="dark" disabled={comparable(model).length < 2} onClick={() => setOpen({ kind: 'compare', a: current?.id ?? null, b: null })}><Icon name="compare" /><span>Compare<span className="long"> players</span></span></button>
       </>
@@ -194,12 +200,6 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
               {!phone && colorKey}
               <div className="tools-end">
                 {view === 'passing' && range.serve}
-                {!showCourt && positions.length > 0 && (
-                  <select className="pos-filter" aria-label="Position" value={position} onChange={(e) => setPosition(e.target.value as Role | '')}>
-                    <option value="">All pos.</option>
-                    {positions.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-                  </select>
-                )}
                 {!showCourt && (
                   <>
                     {phone && <button className="square" aria-label="Search" aria-expanded={searching} onClick={() => { setSearch(''); setSearching(!searching) }}><Icon name="search" /></button>}

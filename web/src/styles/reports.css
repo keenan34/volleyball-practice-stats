@@ -4,6 +4,7 @@
 .report-tabs [aria-current]::after { content: ''; position: absolute; inset: auto 0 -1px; height: 3px; border-radius: 2px 2px 0 0; background: var(--red); }
 .short { display: none; }
 .titlebar .range { width: 13.5rem; min-height: 40px; font-size: 0.9rem; }
+.titlebar .pos-filter { width: 6.2rem; min-height: 40px; padding-left: 0.55rem; padding-right: 1.6rem; background-position-x: right 0.45rem; font-size: 0.9rem; }
 .range-context { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; font-size: 0.92rem; }
 .range-context p { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
 .range-context label { display: flex; align-items: center; gap: 0.5rem; }
@@ -25,15 +26,14 @@
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) clamp(20rem, 26vw, 27rem); gap: var(--gap); align-items: start; }
 .workspace.single { grid-template-columns: minmax(0, 1fr); }
 .matrix { container: matrix / inline-size; overflow: clip; }
-.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 20px; }
-.tools h2 { display: flex; align-items: center; gap: 0.45rem; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 14px 20px; }
+.tools h2 { display: flex; align-items: center; gap: 0.5rem; }
 .count-tag { padding: 0.15rem 0.45rem; border-radius: 6px; background: #ededf0; color: var(--secondary); font-size: 0.78rem; letter-spacing: 0; }
-.tools-end { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; }
+.tools-end { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
 .tools-end select { width: 9rem; min-height: 40px; font-size: 0.9rem; }
-.tools-end select.pos-filter { width: 5.4rem; padding-left: 0.5rem; padding-right: 1.5rem; background-position-x: right 0.4rem; }
 .search { display: flex; align-items: center; gap: 0; position: relative; }
 .search .icon { position: absolute; left: 0.65rem; color: var(--secondary); pointer-events: none; }
-.search input { width: clamp(7rem, 8.5vw, 11.5rem); min-height: 40px; padding-left: 2.1rem; font-size: 0.9rem; }
+.search input { width: clamp(9.5rem, 12vw, 14rem); min-height: 40px; padding-left: 2.2rem; font-size: 0.9rem; }
 .segments { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-s); background: #ededf0; }
 .segments button { min-height: 34px; padding: 0 0.8rem; border: 0; border-radius: 6px; background: none; color: var(--secondary); font-size: 0.86rem; }
 .segments [aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(20 20 25 / 18%); }
@@ -308,8 +308,8 @@ dialog .profile-body { padding: 0; }
   .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .short { display: inline; }
   .titlebar:has(.range) > .actions { display: flex; flex-wrap: wrap; width: 100%; }
-  .titlebar .range { flex: 1 1 6.4rem; min-width: 0; }
-  .titlebar .range { width: 100%; min-height: 44px; }
+  .titlebar .range { flex: 1 1 6.4rem; min-width: 0; width: 100%; min-height: 44px; }
+  .titlebar .pos-filter { flex: 0 1 5.5rem; width: auto; min-height: 44px; font-size: 0.875rem; }
   .range-context label { flex: 1 1 9rem; display: grid; gap: 0.2rem; }
   .range-context input { width: 100%; min-height: 44px; }
   .report-tabs { flex-wrap: wrap; justify-content: space-between; gap: 0 2px; }
@@ -338,7 +338,6 @@ dialog .profile-body { padding: 0; }
   .color-key { padding: 0 12px 8px; }
   .color-key .quiet { margin-top: 5px; font-size: 0.75rem; line-height: 1.3; }
   .tools-end select { flex: 1 1 8.4rem; width: auto; min-height: 44px; font-size: 1rem; }
-  .tools-end select.pos-filter { flex: 0 1 5.6rem; min-width: 4.8rem; padding-left: 0.55rem; padding-right: 1.6rem; background-position-x: right 0.45rem; font-size: 0.875rem; }
   .search { flex: 1 1 9.5rem; min-width: 0; }
   .search input { width: 100%; min-height: 44px; font-size: 1rem; }
   .segments button { min-height: 40px; }
