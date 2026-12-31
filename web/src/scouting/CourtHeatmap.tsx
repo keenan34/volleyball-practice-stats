@@ -96,11 +96,13 @@ export function CourtHeatmap({
   title,
   compact = false,
   defaultMode,
+  skill = 'attack',
 }: {
   shots: readonly CourtShot[]
   title: string
   compact?: boolean
   defaultMode?: MapMode
+  skill?: 'attack' | 'serve'
 }) {
   const shots = useMemo(() => all.filter((s) => !s.guess), [all]) // Only balls whose landing is known.
   const guesses = all.length - shots.length
@@ -227,7 +229,9 @@ export function CourtHeatmap({
                     fontWeight={600}
                     fill={dark ? 'rgba(255,255,255,0.9)' : '#595b63'}
                   >
-                    Zone {z.zone}: {z.count} ({z.kills} K)
+                    {skill === 'serve'
+                      ? `Zone ${z.zone}: ${z.count} (${z.kills} A${z.good > 0 ? ` · ${z.good} T` : ''})`
+                      : `Zone ${z.zone}: ${z.count} (${z.kills} K)`}
                   </text>
                 </g>
               )

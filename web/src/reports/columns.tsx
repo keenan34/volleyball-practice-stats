@@ -5,7 +5,7 @@ import { GradeBar } from './GradeBar'
 import { scoreSessions } from './passing'
 import { byNumber, type PlayerView, type ReportModel } from './reportModel'
 import {
-  CONTEXTS, efficiency, formatEfficiency, formatPercent, goodRate, inRate, teamRow, type ReportView, type StatRow, type StatView,
+  badRate, CONTEXTS, efficiency, formatEfficiency, formatPercent, goodRate, inRate, teamRow, type ReportView, type StatRow, type StatView,
 } from './stats'
 
 export interface Column {
@@ -66,6 +66,7 @@ export function columnsFor(view: ReportView, m: ReportModel, serve: ServeType | 
     return [
       metric(m, stat), col('kills', 'Kills', 'Kills', (r) => r.all.good), col('errors', 'Errors', 'Errors', (r) => r.all.bad), col('attempts', 'Attempts', 'Swings', (r) => r.all.total, undefined, { spoken: 'Attempts' }),
       col('kill-rate', 'Kill %', 'Kill %', (r) => goodRate(r.all), formatPercent),
+      col('error-rate', 'Error %', 'Error %', (r) => badRate(r.all), formatPercent, { extra: true }),
       ...CONTEXTS.map(({ context, label }): Column => col(context, label, label, (r) => efficiency(r.by[context]), formatEfficiency, {
         extra: true, show: (p) => { const t = p.stats.attacking?.by[context]; return t?.total ? <>{formatEfficiency(efficiency(t))} <small>of {t.total}</small></> : '–' },
       })),

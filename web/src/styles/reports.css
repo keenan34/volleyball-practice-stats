@@ -80,6 +80,9 @@
 .heat { background: color-mix(in oklab, var(--tint) var(--heat, 100%), white) !important; }
 .heat.limited { background: none !important; }
 .rankings td.heat { box-shadow: inset 0 0 0 1.5px var(--surface); }
+@container matrix (max-width: 58rem) {
+  .rankings:has(thead th:nth-child(10)) .extra { display: none; }
+}
 @container matrix (max-width: 54rem) {
   .extra { display: none; }
   .score { gap: 4px; font-size: 0.9rem; }

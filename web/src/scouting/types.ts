@@ -1,3 +1,5 @@
+import type { GradeCounts } from '../scoring/scoring'
+
 /** Normalized court shot. x: 0 (left sideline) to 100 (right sideline). y: 0 (top/server baseline) to 100 (bottom/receiver baseline), net at 50. Out-of-bounds landings fall outside [0, 100]. */
 export type ShotOutcome = 'kill' | 'good' | 'inplay' | 'error'
 export type ShotSkill = 'attack' | 'serve'
@@ -169,6 +171,19 @@ export interface OpponentRoster {
   players: OpponentPlayer[]
 }
 
+/** Staff-charted opponent receive grades on LFC's 0–3 scale. */
+export interface StaffReceiveEntry {
+  /** Matches ScoutedPlayer.id when tied to a VM player, or a generated key for new/manual players. */
+  id: string
+  jersey: string
+  name: string
+  /** Combined 0–3 counts when entered without splitting Float vs. Topspin. */
+  all?: GradeCounts
+  float?: GradeCounts
+  topspin?: GradeCounts
+  updatedAt: string
+}
+
 export interface ScoutingReport {
   id: string
   teamName: string
@@ -189,4 +204,6 @@ export interface ScoutingReport {
   notes: string[]
   /** Pasted from the college's website, to see who left since the report. */
   roster?: OpponentRoster
+  /** Staff-charted receive stats on LFC's 0–3 scale. */
+  staffReceive?: StaffReceiveEntry[]
 }

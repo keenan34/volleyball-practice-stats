@@ -5,7 +5,8 @@ import { isPhoto } from '../roster/photo'
 import { NOTE_LENGTH, scoutingId } from '../scouting/sharing'
 import { SET_NAME_LENGTH, SET_NAMES_KEY, type SetName } from '../scouting/setNames'
 import { refreshNotes } from '../scouting/insights'
-import type { OpponentRoster, ScoutingReport } from '../scouting/types'
+import { hasStaffReps, isStaffReceiveList } from '../scouting/staffReceive'
+import type { OpponentRoster, ScoutingReport, StaffReceiveEntry } from '../scouting/types'
 import { isLineup } from './lineupRules'
 import { repKey } from './repKey'
 import { settingsProblem } from './settings'
@@ -575,12 +576,13 @@ export class DexiePracticeRepository implements PracticeRepository {
     return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
 
-  /** Importing a college again replaces its numbers and keeps the coach's notes and their roster. */
+  /** Importing a college again replaces its numbers and keeps the coach's notes, roster, and staff receive stats. */
   async saveScoutingReport(report: ScoutingReport): Promise<ScoutingReport> {
     return this.db.transaction('rw', this.db.scoutingReports, this.db.outbox, async () => {
       const before = await this.db.scoutingReports.get(report.id)
       const saved: ScoutingReport = { ...report, notes: before?.notes.length ? before.notes : report.notes, updatedAt: new Date().toISOString() }
       if (before?.roster) saved.roster = before.roster
+      if (before?.staffReceive?.length) saved.staffReceive = before.staffReceive
       await this.db.scoutingReports.put(saved)
       await this.touch(report.id)
       return saved
@@ -607,6 +609,23 @@ export class DexiePracticeRepository implements PracticeRepository {
       const now = new Date().toISOString()
       const next: ScoutingReport = { ...existing, roster: { ...roster, savedAt: now }, updatedAt: now }
       await this.db.scoutingReports.put({ ...next, notes: refreshNotes(existing, next) })
+      await this.touch(id)
+    })
+  }
+
+  /** Saves staff-charted 0–3 opponent receive grades. Empty entries are removed. */
+  async saveStaffReceive(id: string, entries: readonly StaffReceiveEntry[]): Promise<void> {
+    const cleaned = entries
+      .map((e) => ({ ...e, jersey: e.jersey.trim().slice(0, 6), name: e.name.trim().slice(0, 60) }))
+      .filter((e) => e.name.length > 0 && hasStaffReps(e))
+    if (!isStaffReceiveList(cleaned)) throw new ValidationError('Some receive counts could not be saved.')
+    await this.db.transaction('rw', this.db.scoutingReports, this.db.outbox, async () => {
+      const existing = await this.db.scoutingReports.get(id)
+      if (!existing) throw new ValidationError('That scouting report no longer exists.')
+      const next: ScoutingReport = { ...existing, updatedAt: new Date().toISOString() }
+      if (cleaned.length > 0) next.staffReceive = cleaned
+      else delete next.staffReceive
+      await this.db.scoutingReports.put(next)
       await this.touch(id)
     })
   }

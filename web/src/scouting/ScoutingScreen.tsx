@@ -7,14 +7,18 @@ import type { DexiePracticeRepository } from '../storage/dexieRepository'
 import { CourtHeatmap } from './CourtHeatmap'
 import {
   buildHighlights,
+  buildServerRows,
   computeZoneSummary,
   defaultCoachNotes,
+  findShotPlayer,
   fmtEff,
   fmtIdx,
   fmtPct,
   primaryHitters,
   primaryPassers,
   rotationRank,
+  zoneCallout,
+  type ServerRow,
 } from './insights'
 import { parseVolleyMetricsPdf } from './pdfParser'
 import { compareRoster, newFor, onRoster, rosterDetails } from './opponentRoster'
@@ -22,9 +26,53 @@ import { RosterCheck } from './RosterCheck'
 import { RenameSets } from './RenameSets'
 import { noteWithOurName, setCalls } from './setNames'
 import { NOTE_LENGTH } from './sharing'
-import type { OpponentPlayer, ScoutedPlayer, ScoutingReport, ShotOutcome, ShotPhase, ShotSkill } from './types'
+import { StaffReceiveSheet } from './StaffReceiveSheet'
+import { summarizeStaffReceive, type StaffReceiveSummary } from './staffReceive'
+import { formatGrade } from '../scoring/scoring'
+import type { OpponentPlayer, ScoutedPlayer, ScoutingReport, ShotOutcome, ShotPhase, ShotSkill, StaffReceiveEntry } from './types'
 
 type SubTab = 'scout' | 'heatmaps' | 'tables'
+type TableSort = { key: string; desc: boolean } | null
+
+const toggleSort = (cur: TableSort, key: string, defaultDesc = true): TableSort =>
+  cur?.key === key ? { key, desc: !cur.desc } : { key, desc: defaultDesc }
+
+function sortRows<T>(rows: readonly T[], sort: TableSort, valueOf: (row: T, key: string) => number | string | null): T[] {
+  if (!sort) return [...rows]
+  const dir = sort.desc ? -1 : 1
+  return [...rows].sort((a, b) => {
+    const [va, vb] = [valueOf(a, sort.key), valueOf(b, sort.key)]
+    const [ea, eb] = [va === null || va === '', vb === null || vb === '']
+    if (ea || eb) return Number(ea) - Number(eb)
+    if (typeof va === 'string' && typeof vb === 'string') return dir * va.localeCompare(vb)
+    return dir * ((va as number) - (vb as number))
+  })
+}
+
+function SortHead({
+  label, col, sort, onSort, defaultDesc = true, title,
+}: {
+  label: string; col: string; sort: TableSort; onSort: (next: TableSort) => void; defaultDesc?: boolean; title?: string
+}) {
+  const on = sort?.key === col
+  const aria = !on ? undefined : sort.desc ? ('descending' as const) : ('ascending' as const)
+  return (
+    <th aria-sort={aria}>
+      <button type="button" className="scout-sort" title={title ?? `Sort by ${label}`} onClick={() => onSort(toggleSort(sort, col, defaultDesc))}>
+        {label}<Icon name={on ? (sort.desc ? 'down' : 'up') : 'sort'} size={12} />
+      </button>
+    </th>
+  )
+}
+
+interface PasserRowView {
+  key: string
+  player: ScoutedPlayer | null
+  staff: StaffReceiveEntry | null
+  staffSummary: StaffReceiveSummary | null
+  jersey: string
+  name: string
+}
 
 const Gone = () => <small className="tag-inline low">Gone</small>
 
@@ -65,6 +113,11 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
   const [newNote, setNewNote] = useState('')
   const [removing, setRemoving] = useState(false)
   const [renaming, setRenaming] = useState(false)
+  const [editingReceive, setEditingReceive] = useState(false)
+  const [passerSort, setPasserSort] = useState<TableSort>(null)
+  const [hitterSort, setHitterSort] = useState<TableSort>(null)
+  const [serverSort, setServerSort] = useState<TableSort>(null)
+  const [fullSort, setFullSort] = useState<TableSort>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   // Heat map filters
@@ -108,6 +161,26 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     setCategory('all')
     setRotation('all')
     setOutcome('all')
+  }
+
+  const jumpToAttackMap = (opts: { player?: string; setCall?: string }) => {
+    setSkill('attack')
+    setPlayerFilter(opts.player ?? 'Team')
+    setPhase('all')
+    setCategory(opts.setCall ?? 'all')
+    setRotation('all')
+    setOutcome('all')
+    setTab('heatmaps')
+  }
+
+  const jumpToServeMap = (player?: string, serveType?: string) => {
+    setSkill('serve')
+    setPlayerFilter(player ?? 'all')
+    setPhase('all')
+    setCategory(serveType && serveType !== '—' ? serveType : 'all')
+    setRotation('all')
+    setOutcome('all')
+    setTab('heatmaps')
   }
 
   const handleFile = async (file: File | undefined) => {
@@ -157,6 +230,11 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
   }
 
   // Filter options derived from active report
+  const attackShotPlayers = useMemo(() => {
+    if (!active) return []
+    return [...new Set(active.shots.filter((s) => s.skill === 'attack' && s.player !== 'Team').map((s) => s.player))]
+  }, [active])
+
   const shotPlayers = useMemo(() => {
     if (!active) return []
     const set = new Set<string>()
@@ -230,6 +308,8 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
   }
   const chart = (name: string) => (rosterChange ? onRoster(name, rosterChange) : { now: null, gone: false })
   const selected = chart(playerFilter)
+  const serveAcePct = (p: ScoutedPlayer) => (p.serve.attempts > 0 ? Math.round((p.serve.aces / p.serve.attempts) * 1000) / 10 : null)
+
   /** One player's line in Full Stats. */
   const statRow = (p: ScoutedPlayer) => (
     <tr key={p.id}>
@@ -239,20 +319,133 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
       <td>{p.setsPlayed}</td>
       <td>{p.attack.attempts}</td>
       <td>{p.attack.kills}</td>
+      <td>{fmtPct(p.attack.killPct, 1)}</td>
       <td><b>{fmtEff(p.attack.eff)}</b></td>
       <td>{fmtEff(p.attack.fbEff)}</td>
       <td>{fmtEff(p.attack.transEff)}</td>
+      <td>{fmtPct(p.attack.errorPct, 1)}</td>
+      <td>{fmtPct(p.attack.blockedPct, 1)}</td>
       <td>{p.serve.attempts}</td>
       <td>{p.serve.aces}</td>
+      <td>{fmtPct(serveAcePct(p), 1)}</td>
       <td>{fmtPct(p.serve.errorPct, 1)}</td>
       <td>{fmtPct(p.serve.pointScoringPct, 1)}</td>
+      <td>{fmtPct(p.serve.oppGoodPassPct, 1)}</td>
     </tr>
   )
   const highlights = useMemo(() => (active ? buildHighlights(active) : []), [active])
   const rotExtreme = useMemo(() => (active ? rotationRank(active.rotations) : { weakest: null, strongest: null }), [active])
   const hitters = useMemo(() => (active ? primaryHitters(active.players) : []), [active])
   const passers = useMemo(() => (active ? primaryPassers(active.players) : []), [active])
+  const serverRows = useMemo(() => (active ? buildServerRows(active) : []), [active])
+  const hasStaffReceive = (active?.staffReceive?.length ?? 0) > 0
+
+  const passerViews = useMemo((): PasserRowView[] => {
+    if (!active) return []
+    const staffById = new Map((active.staffReceive ?? []).map((e) => [e.id, e]))
+    const used = new Set<string>()
+    const list: PasserRowView[] = passers.map((p) => {
+      const staff = staffById.get(p.id) ?? null
+      if (staff) used.add(staff.id)
+      return {
+        key: p.id,
+        player: p,
+        staff,
+        staffSummary: staff ? summarizeStaffReceive(staff) : null,
+        jersey: jersey(p),
+        name: p.name,
+      }
+    })
+    for (const e of active.staffReceive ?? []) {
+      if (used.has(e.id)) continue
+      list.push({
+        key: e.id,
+        player: null,
+        staff: e,
+        staffSummary: summarizeStaffReceive(e),
+        jersey: e.jersey,
+        name: e.name,
+      })
+    }
+    return list
+  }, [active, passers, nowById])
+
+  const sortedPassers = useMemo(
+    () =>
+      sortRows(passerViews, passerSort, (r, key) => {
+        if (key === 'player') return r.name
+        if (key === 'att') return r.player?.reception.attempts ?? null
+        if (key === 'idx') return r.player?.reception.index ?? null
+        if (key === 'staff') return r.staffSummary?.total.meanGrade ?? null
+        if (key === 'gp') return r.player?.reception.goodPassPct ?? null
+        if (key === 'eop') return r.player?.reception.errorAndOverpassPct ?? null
+        if (key === 'spin') return r.player?.reception.jumpGoodPassPct ?? null
+        if (key === 'float') return r.player?.reception.jumpFloatGoodPassPct ?? null
+        return null
+      }),
+    [passerViews, passerSort],
+  )
+
+  const sortedHitters = useMemo(
+    () =>
+      sortRows(hitters, hitterSort, (p, key) => {
+        if (key === 'player') return p.name
+        if (key === 'role') return p.role
+        if (key === 'att') return p.attack.attempts
+        if (key === 'kills') return p.attack.kills
+        if (key === 'killPct') return p.attack.killPct
+        if (key === 'eff') return p.attack.eff
+        if (key === 'errPct') return p.attack.errorPct
+        if (key === 'blkPct') return p.attack.blockedPct
+        return null
+      }),
+    [hitters, hitterSort],
+  )
+
+  const sortedServers = useMemo(
+    () =>
+      sortRows(serverRows, serverSort, (s: ServerRow, key) => {
+        if (key === 'player') return s.player
+        if (key === 'type') return s.serveType
+        if (key === 'att') return s.attempts
+        if (key === 'acePct') return s.acePct
+        if (key === 'errPct') return s.errorPct
+        if (key === 'opassPct') return s.overpassPct
+        if (key === 'psPct') return s.psPct
+        if (key === 'oppGp') return s.oppGoodPassPct
+        return null
+      }),
+    [serverRows, serverSort],
+  )
+
+  const sortedFullPlayers = useMemo(() => {
+    if (!active || !fullSort) return null
+    return sortRows(active.players, fullSort, (p, key) => {
+      if (key === 'player') return nowById.get(p.id)?.name ?? p.name
+      if (key === 'height') return nowById.get(p.id)?.height ?? ''
+      if (key === 'year') return nowById.get(p.id)?.year ?? ''
+      if (key === 'role') return p.role
+      if (key === 'sets') return p.setsPlayed
+      if (key === 'att') return p.attack.attempts
+      if (key === 'kills') return p.attack.kills
+      if (key === 'killPct') return p.attack.killPct
+      if (key === 'eff') return p.attack.eff
+      if (key === 'fbEff') return p.attack.fbEff
+      if (key === 'trEff') return p.attack.transEff
+      if (key === 'errPct') return p.attack.errorPct
+      if (key === 'blkPct') return p.attack.blockedPct
+      if (key === 'srvAtt') return p.serve.attempts
+      if (key === 'aces') return p.serve.aces
+      if (key === 'acePct') return serveAcePct(p)
+      if (key === 'srvErrPct') return p.serve.errorPct
+      if (key === 'psPct') return p.serve.pointScoringPct
+      if (key === 'oppGp') return p.serve.oppGoodPassPct
+      return null
+    })
+  }, [active, fullSort, nowById])
+
   const zoneSummary = useMemo(() => computeZoneSummary(filteredShots), [filteredShots])
+  const focusCallout = useMemo(() => zoneCallout(zoneSummary, skill), [zoneSummary, skill])
 
   const confRank = useMemo(() => {
     if (!active || active.conference.length === 0) return null
@@ -341,6 +534,18 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
             syncNow()
           }} />
       )}
+      {editingReceive && active && (
+        <StaffReceiveSheet
+          report={active}
+          shared={member !== null}
+          onClose={() => setEditingReceive(false)}
+          onSave={async (entries) => {
+            await repository.saveStaffReceive(active.id, entries)
+            reload()
+            syncNow()
+          }}
+        />
+      )}
       {uploadErr && <p className="alert" role="alert">{uploadErr}</p>}
 
       {reports.length === 0 ? (
@@ -379,6 +584,10 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                     onClick={() => {
                       setSelectedId(r.id)
                       resetFilters('attack')
+                      setPasserSort(null)
+                      setHitterSort(null)
+                      setServerSort(null)
+                      setFullSort(null)
                     }}
                   >
                     <b>{r.teamCode}</b>
@@ -525,39 +734,63 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                 <section className="panel scout-section">
                   <div className="scout-sec-head">
                     <h3>Who to Serve (Passers)</h3>
-                    <span className="quiet">Sorted by reception volume</span>
+                    <button type="button" className="link no-print" onClick={() => setEditingReceive(true)}>
+                      {hasStaffReceive ? 'Edit 0–3 stats' : 'Add 0–3 receive stats'}
+                    </button>
                   </div>
                   <div className="scout-table-wrap">
                     <table className="scout-table">
                       <thead>
                         <tr>
-                          <th>Player</th>
-                          <th>Att</th>
-                          <th>Idx</th>
-                          <th>GP%</th>
-                          <th>E/OP%</th>
-                          <th>Spin / Float</th>
+                          <SortHead label="Player" col="player" sort={passerSort} onSort={setPasserSort} defaultDesc={false} />
+                          <SortHead label="Att" col="att" sort={passerSort} onSort={setPasserSort} />
+                          <SortHead label="Idx" col="idx" sort={passerSort} onSort={setPasserSort} title="VolleyMetrics 4-pt index" />
+                          {hasStaffReceive && (
+                            <SortHead label="Staff 0–3" col="staff" sort={passerSort} onSort={setPasserSort} title="Staff-charted 0–3 average" />
+                          )}
+                          <SortHead label="GP%" col="gp" sort={passerSort} onSort={setPasserSort} />
+                          <SortHead label="E/OP%" col="eop" sort={passerSort} onSort={setPasserSort} />
+                          <SortHead label="Spin" col="spin" sort={passerSort} onSort={setPasserSort} title="Good pass % vs jump spin" />
+                          <SortHead label="Float" col="float" sort={passerSort} onSort={setPasserSort} title="Good pass % vs jump float" />
                         </tr>
                       </thead>
                       <tbody>
-                        {passers.map((p) => {
-                          const idx = p.reception.index ?? 2.3
-                          const tone = p.reception.attempts < 25 ? 'limited' : idx <= 2.1 ? 'low' : idx >= 2.48 ? 'strong' : ''
+                        {sortedPassers.map((r) => {
+                          const p = r.player
+                          const idx = p?.reception.index ?? 2.3
+                          const tone = !p ? '' : p.reception.attempts < 25 ? 'limited' : idx <= 2.1 ? 'low' : idx >= 2.48 ? 'strong' : ''
+                          const st = r.staffSummary
                           return (
-                            <tr key={p.id}>
+                            <tr key={r.key}>
                               <td>
-                                <b>#{jersey(p)} {p.name}</b>
-                                {gone.has(p.id) && <Gone />}
-                                {!gone.has(p.id) && tone === 'low' && <small className="tag-inline low">Target</small>}
-                                {!gone.has(p.id) && tone === 'strong' && <small className="tag-inline strong">Avoid</small>}
-                                {tone === 'limited' && <small className="tag-inline limited">Small n</small>}
-                                {heightYear(p)}
+                                <b>{r.jersey ? `#${r.jersey} ` : ''}{r.name}</b>
+                                {p && gone.has(p.id) && <Gone />}
+                                {!p && <small className="tag-inline strong">Staff</small>}
+                                {p && !gone.has(p.id) && tone === 'low' && <small className="tag-inline low">Target</small>}
+                                {p && !gone.has(p.id) && tone === 'strong' && <small className="tag-inline strong">Avoid</small>}
+                                {p && tone === 'limited' && <small className="tag-inline limited">Small n</small>}
+                                {p && heightYear(p)}
                               </td>
-                              <td>{p.reception.attempts}</td>
-                              <td><b>{fmtIdx(p.reception.index)}</b></td>
-                              <td>{fmtPct(p.reception.goodPassPct, 0)}</td>
-                              <td>{fmtPct(p.reception.errorAndOverpassPct, 0)}</td>
-                              <td>{fmtPct(p.reception.jumpGoodPassPct, 0)} / {fmtPct(p.reception.jumpFloatGoodPassPct, 0)}</td>
+                              <td>{p ? p.reception.attempts : '—'}</td>
+                              <td><b>{p ? fmtIdx(p.reception.index) : '—'}</b></td>
+                              {hasStaffReceive && (
+                                <td>
+                                  {st && st.total.reps > 0 ? (
+                                    <>
+                                      <b>{formatGrade(st.total.meanGrade)}</b> <small className="quiet">({st.total.reps})</small>
+                                      {st.split && (
+                                        <small className="player-now">
+                                          {[st.float && `F ${formatGrade(st.float.meanGrade)}`, st.topspin && `T ${formatGrade(st.topspin.meanGrade)}`].filter(Boolean).join(' · ')}
+                                        </small>
+                                      )}
+                                    </>
+                                  ) : '—'}
+                                </td>
+                              )}
+                              <td>{p ? fmtPct(p.reception.goodPassPct, 0) : '—'}</td>
+                              <td>{p ? fmtPct(p.reception.errorAndOverpassPct, 0) : '—'}</td>
+                              <td>{p ? fmtPct(p.reception.jumpGoodPassPct, 0) : '—'}</td>
+                              <td>{p ? fmtPct(p.reception.jumpFloatGoodPassPct, 0) : '—'}</td>
                             </tr>
                           )
                         })}
@@ -571,33 +804,50 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                 <section className="panel scout-section">
                   <div className="scout-sec-head">
                     <h3>Top Hitters &amp; Blocking Priorities</h3>
-                    <span className="quiet">Click any hitter in Heat Maps for shot chart</span>
+                    <span className="quiet">Click column headers to sort · click hitter or set call for heat map</span>
                   </div>
                   <div className="scout-table-wrap">
                     <table className="scout-table">
                       <thead>
                         <tr>
-                          <th>Player</th>
-                          <th>Role</th>
-                          <th>Att</th>
-                          <th>Kill%</th>
-                          <th>Eff</th>
-                          <th>Err / Blk</th>
+                          <SortHead label="Player" col="player" sort={hitterSort} onSort={setHitterSort} defaultDesc={false} />
+                          <SortHead label="Role" col="role" sort={hitterSort} onSort={setHitterSort} defaultDesc={false} />
+                          <SortHead label="Att" col="att" sort={hitterSort} onSort={setHitterSort} />
+                          <SortHead label="Kills" col="kills" sort={hitterSort} onSort={setHitterSort} />
+                          <SortHead label="Kill%" col="killPct" sort={hitterSort} onSort={setHitterSort} />
+                          <SortHead label="Eff" col="eff" sort={hitterSort} onSort={setHitterSort} />
+                          <SortHead label="Err%" col="errPct" sort={hitterSort} onSort={setHitterSort} />
+                          <SortHead label="Blk%" col="blkPct" sort={hitterSort} onSort={setHitterSort} />
                         </tr>
                       </thead>
                       <tbody>
-                        {hitters.slice(0, 8).map((p) => (
-                          <tr key={p.id}>
-                            <td><b>#{jersey(p)} {p.name}</b>{gone.has(p.id) && <Gone />}{heightYear(p)}</td>
-                            <td><small>{p.role.slice(0, 3)}</small></td>
-                            <td>{p.attack.attempts}</td>
-                            <td>{fmtPct(p.attack.killPct, 1)}</td>
-                            <td className={(p.attack.eff ?? 0) >= 0.25 ? 'num-bad' : (p.attack.eff ?? 0) <= 0.1 ? 'num-good' : ''}>
-                              <b>{fmtEff(p.attack.eff)}</b>
-                            </td>
-                            <td>{fmtPct(p.attack.errorPct, 0)} / {fmtPct(p.attack.blockedPct, 0)}</td>
-                          </tr>
-                        ))}
+                        {sortedHitters.slice(0, 8).map((p) => {
+                          const shotName = findShotPlayer(p.name, attackShotPlayers)
+                          return (
+                            <tr key={p.id}>
+                              <td>
+                                {shotName ? (
+                                  <button type="button" className="scout-jump" onClick={() => jumpToAttackMap({ player: shotName })}>
+                                    <b>#{jersey(p)} {p.name}</b>
+                                  </button>
+                                ) : (
+                                  <b>#{jersey(p)} {p.name}</b>
+                                )}
+                                {gone.has(p.id) && <Gone />}
+                                {heightYear(p)}
+                              </td>
+                              <td><small>{p.role.slice(0, 3)}</small></td>
+                              <td>{p.attack.attempts}</td>
+                              <td>{p.attack.kills}</td>
+                              <td>{fmtPct(p.attack.killPct, 1)}</td>
+                              <td className={(p.attack.eff ?? 0) >= 0.25 ? 'num-bad' : (p.attack.eff ?? 0) <= 0.1 ? 'num-good' : ''}>
+                                <b>{fmtEff(p.attack.eff)}</b>
+                              </td>
+                              <td>{fmtPct(p.attack.errorPct, 0)}</td>
+                              <td>{fmtPct(p.attack.blockedPct, 0)}</td>
+                            </tr>
+                          )
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -606,14 +856,80 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                     <div className="scout-set-pills">
                       <span className="quiet">Set calls:</span>
                       {active.setTypes.slice(0, 6).map((s) => (
-                        <span key={s.name} className="scout-pill">
+                        <button
+                          key={s.name}
+                          type="button"
+                          className="scout-pill scout-pill-btn"
+                          title={`Open ${nameOf(s.name)} attack heat map`}
+                          onClick={() => jumpToAttackMap({ setCall: s.name })}
+                        >
                           <b>{nameOf(s.name)}</b> {s.attempts} ({fmtEff(s.eff)})
-                        </span>
+                        </button>
                       ))}
                       <button type="button" className="link no-print" onClick={() => setRenaming(true)}>Rename set calls</button>
                     </div>
                   )}
                 </section>
+
+                {/* Opponent Servers (Serving Breakdown on 1-Page Scout) */}
+                {serverRows.length > 0 && (
+                  <section className="panel scout-section span-2" aria-label="Opponent servers">
+                    <div className="scout-sec-head">
+                      <h3>Opponent Servers (Type, Pressure &amp; Pass Impact)</h3>
+                      <button type="button" className="link no-print" onClick={() => jumpToServeMap()}>
+                        Open serve heat maps →
+                      </button>
+                    </div>
+                    <div className="scout-table-wrap">
+                      <table className="scout-table">
+                        <thead>
+                          <tr>
+                            <SortHead label="Server" col="player" sort={serverSort} onSort={setServerSort} defaultDesc={false} />
+                            <SortHead label="Type" col="type" sort={serverSort} onSort={setServerSort} defaultDesc={false} />
+                            <SortHead label="Att" col="att" sort={serverSort} onSort={setServerSort} />
+                            <SortHead label="Ace%" col="acePct" sort={serverSort} onSort={setServerSort} />
+                            <SortHead label="Err%" col="errPct" sort={serverSort} onSort={setServerSort} />
+                            <SortHead label="Opass%" col="opassPct" sort={serverSort} onSort={setServerSort} title="Overpass %" />
+                            <SortHead label="PS%" col="psPct" sort={serverSort} onSort={setServerSort} title="Point scoring %" />
+                            <SortHead label="Opp GP%" col="oppGp" sort={serverSort} onSort={setServerSort} title="Opponent good pass % against this server (lower is tougher)" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sortedServers.slice(0, 12).map((s) => {
+                            const isGone = (s.playerId ? gone.has(s.playerId) : false) || chart(s.player).gone
+                            const num = s.playerId ? nowById.get(s.playerId)?.jersey ?? s.jersey : s.jersey
+                            return (
+                              <tr key={s.key}>
+                                <td>
+                                  {s.chartPlayer ? (
+                                    <button type="button" className="scout-jump" onClick={() => jumpToServeMap(s.chartPlayer!, s.serveType)}>
+                                      <b>{num ? `#${num} ` : ''}{s.player}</b>
+                                    </button>
+                                  ) : (
+                                    <b>{num ? `#${num} ` : ''}{s.player}</b>
+                                  )}
+                                  {isGone && <Gone />}
+                                </td>
+                                <td>
+                                  {s.serveType}
+                                  {s.speed && <small className="quiet"> · {s.speed}</small>}
+                                </td>
+                                <td>{s.attempts}</td>
+                                <td><b>{fmtPct(s.acePct, 1)}</b></td>
+                                <td>{fmtPct(s.errorPct, 1)}</td>
+                                <td>{fmtPct(s.overpassPct, 1)}</td>
+                                <td className={(s.psPct ?? 0) >= 42 ? 'num-bad' : ''}><b>{fmtPct(s.psPct, 1)}</b></td>
+                                <td className={s.oppGoodPassPct !== null && s.oppGoodPassPct <= 40 ? 'num-bad' : ''}>
+                                  {fmtPct(s.oppGoodPassPct, 1)}
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
 
                 {/* Mini Court Heat Map Preview */}
                 <section className="panel scout-section">
@@ -810,12 +1126,18 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                   <section className="panel scout-section">
                     {selected.now && <p className="quiet">{[`#${selected.now.jersey}`, rosterDetails(selected.now)].filter(Boolean).join(' · ')}</p>}
                     {selected.gone && <p className="quiet"><Gone /> Not on the {active.roster?.season ?? 'current'} roster.</p>}
-                    <CourtHeatmap shots={filteredShots} title={mapTitle} />
+                    <CourtHeatmap shots={filteredShots} title={mapTitle} skill={skill} />
                   </section>
 
                   <aside className="panel scout-section scout-zone-aside">
                     <h3>Landing Zone Breakdown</h3>
                     <p className="quiet">Share of {zoneSummary.inCourt} balls that landed in, by our six zones.</p>
+                    {focusCallout && (
+                      <div className="scout-focus-box">
+                        <b>{skill === 'attack' ? 'Defensive focus' : 'Serve target focus'}</b>
+                        <p>{focusCallout}</p>
+                      </div>
+                    )}
                     <ul className="scout-zone-bars">
                       {[...zoneSummary.zones]
                         .sort((a, b) => b.count - a.count)
@@ -823,7 +1145,14 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                           <li key={z.zone}>
                             <div className="scout-zone-row">
                               <b>{z.zone}, {z.label.toLowerCase()}</b>
-                              <span>{z.pct}% <small>({z.count} · {z.kills} K)</small></span>
+                              <span>
+                                {z.pct}%{' '}
+                                <small>
+                                  {skill === 'serve'
+                                    ? `(${z.count} · ${z.kills} A${z.good > 0 ? ` · ${z.good} tough` : ''})`
+                                    : `(${z.count} · ${z.kills} K)`}
+                                </small>
+                              </span>
                             </div>
                             <div className="scout-bar-track">
                               <i style={{ width: `${z.pct}%` }} />
@@ -859,39 +1188,69 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
             {tab === 'tables' && (
               <div className="scout-grid">
                 <section className="panel scout-section span-2">
-                  <h3>Full Roster Attacking &amp; Serving</h3>
-                  {rosterChange && <p className="quiet">New players have no numbers in this report. Players who are gone are at the bottom.</p>}
+                  <div className="scout-sec-head">
+                    <h3>Full Roster Attacking &amp; Serving</h3>
+                    {fullSort && <button type="button" className="link" onClick={() => setFullSort(null)}>Reset order</button>}
+                  </div>
+                  {rosterChange && <p className="quiet">New players have no numbers in this report. Players who are gone are at the bottom by default.</p>}
                   <div className="scout-table-wrap">
                     <table className="scout-table">
                       <thead>
                         <tr>
-                          <th>Player</th>
-                          {rosterChange && <><th>Height</th><th>Year</th></>}
-                          <th>Role</th>
-                          <th>Sets</th>
-                          <th>Att</th>
-                          <th>Kills</th>
-                          <th>Eff</th>
-                          <th>FB Eff</th>
-                          <th>Tr Eff</th>
-                          <th>Srv Att</th>
-                          <th>Aces</th>
-                          <th>Srv Err%</th>
-                          <th>PS%</th>
+                          <SortHead label="Player" col="player" sort={fullSort} onSort={setFullSort} defaultDesc={false} />
+                          {rosterChange && (
+                            <>
+                              <SortHead label="Height" col="height" sort={fullSort} onSort={setFullSort} defaultDesc={false} />
+                              <SortHead label="Year" col="year" sort={fullSort} onSort={setFullSort} defaultDesc={false} />
+                            </>
+                          )}
+                          <SortHead label="Role" col="role" sort={fullSort} onSort={setFullSort} defaultDesc={false} />
+                          <SortHead label="Sets" col="sets" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Att" col="att" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Kills" col="kills" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Kill%" col="killPct" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Eff" col="eff" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="FB Eff" col="fbEff" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Tr Eff" col="trEff" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Err%" col="errPct" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Blk%" col="blkPct" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Srv Att" col="srvAtt" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Aces" col="aces" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Ace%" col="acePct" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Srv Err%" col="srvErrPct" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="PS%" col="psPct" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Opp GP%" col="oppGp" sort={fullSort} onSort={setFullSort} />
                         </tr>
                       </thead>
                       <tbody>
-                        {active.players.filter((p) => !gone.has(p.id)).map(statRow)}
-                        {rosterChange?.fresh.map((p) => (
-                          <tr key={`${p.jersey} ${p.name}`}>
-                            <td><b>#{p.jersey} {p.name}</b><small className="tag-inline strong">New</small></td>
-                            <td>{p.height || '—'}</td>
-                            <td>{p.year || '—'}</td>
-                            <td><small>{p.position || '—'}</small></td>
-                            {Array.from({ length: 10 }, (_, i) => <td key={i}>—</td>)}
-                          </tr>
-                        ))}
-                        {active.players.filter((p) => gone.has(p.id)).map(statRow)}
+                        {sortedFullPlayers ? (
+                          <>
+                            {sortedFullPlayers.map(statRow)}
+                            {rosterChange?.fresh.map((p) => (
+                              <tr key={`${p.jersey} ${p.name}`}>
+                                <td><b>#{p.jersey} {p.name}</b><small className="tag-inline strong">New</small></td>
+                                <td>{p.height || '—'}</td>
+                                <td>{p.year || '—'}</td>
+                                <td><small>{p.position || '—'}</small></td>
+                                {Array.from({ length: 15 }, (_, i) => <td key={i}>—</td>)}
+                              </tr>
+                            ))}
+                          </>
+                        ) : (
+                          <>
+                            {active.players.filter((p) => !gone.has(p.id)).map(statRow)}
+                            {rosterChange?.fresh.map((p) => (
+                              <tr key={`${p.jersey} ${p.name}`}>
+                                <td><b>#{p.jersey} {p.name}</b><small className="tag-inline strong">New</small></td>
+                                <td>{p.height || '—'}</td>
+                                <td>{p.year || '—'}</td>
+                                <td><small>{p.position || '—'}</small></td>
+                                {Array.from({ length: 15 }, (_, i) => <td key={i}>—</td>)}
+                              </tr>
+                            ))}
+                            {active.players.filter((p) => gone.has(p.id)).map(statRow)}
+                          </>
+                        )}
                       </tbody>
                     </table>
                   </div>

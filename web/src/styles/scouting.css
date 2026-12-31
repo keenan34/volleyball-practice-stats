@@ -52,6 +52,16 @@
 .scout-table { width: 100%; border-collapse: collapse; font-size: 0.87rem; }
 .scout-table th, .scout-table td { padding: 0.45rem 0.5rem; text-align: left; border-bottom: 1px solid var(--row-line); white-space: nowrap; }
 .scout-table th { font-size: 0.76rem; font-weight: 650; color: var(--secondary); text-transform: uppercase; letter-spacing: 0.025em; }
+.scout-sort {
+  display: inline-flex; align-items: center; gap: 0.2rem; padding: 0; min-height: 0;
+  border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer;
+}
+.scout-sort:hover { color: var(--ink); }
+.scout-jump {
+  display: inline; padding: 0; min-height: 0; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.scout-jump:hover b { text-decoration: underline; color: var(--red); }
 .scout-table tr.row-weak { background: #fff4f5; }
 .scout-table tr.row-strong { background: #f2fbf7; }
 .scout-table tr.row-focus { background: var(--selected); }
@@ -71,6 +81,29 @@
   display: inline-flex; gap: 0.3rem; padding: 0.18rem 0.5rem; border-radius: 999px;
   background: var(--band); border: 1px solid var(--line); font-size: 0.78rem;
 }
+.scout-pill-btn { min-height: 0; color: var(--ink); font-weight: 500; cursor: pointer; }
+.scout-pill-btn:hover { border-color: var(--red); background: var(--surface); }
+
+.scout-focus-box {
+  display: grid; gap: 0.25rem; padding: 0.7rem 0.85rem;
+  border-radius: var(--radius-s); border: 1px solid var(--line); border-left: 3px solid var(--red);
+  background: var(--band); font-size: 0.85rem; line-height: 1.4;
+}
+.scout-focus-box b { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--red); }
+.scout-focus-box p { margin: 0; color: var(--ink); }
+
+.scout-staff-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.scout-staff-table input[type="number"] {
+  width: 3.4rem; min-height: 36px; padding: 0.25rem 0.35rem; text-align: center;
+  border: 1px solid var(--control); border-radius: var(--radius-s); font: inherit;
+}
+.scout-staff-table tr.staff-split-end td { border-bottom-width: 2px; }
+.scout-staff-add { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.scout-staff-add input {
+  flex: 1 1 12rem; min-width: 0; min-height: 40px; padding: 0.35rem 0.65rem;
+  border: 1px solid var(--control); border-radius: var(--radius-s); font: inherit;
+}
+.scout-staff-add input.jersey-in { flex: 0 0 4rem; text-align: center; }
 
 /* Interactive Court Heat Map */
 .scout-court-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }

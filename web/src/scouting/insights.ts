@@ -1,6 +1,6 @@
 import { compareRoster } from './opponentRoster'
 import { NOTE_LENGTH } from './sharing'
-import type { CourtShot, RotationRow, ScoutedPlayer, ScoutingReport } from './types'
+import type { CourtShot, RotationRow, ScoutedPlayer, ScoutingReport, ShotSkill } from './types'
 
 export interface ZoneBucket {
   zone: 1 | 2 | 3 | 4 | 5 | 6
@@ -11,6 +11,7 @@ export interface ZoneBucket {
   count: number
   pct: number
   kills: number
+  good: number
   errors: number
 }
 
@@ -36,12 +37,12 @@ export interface ScoutHighlight {
  */
 export function computeZoneSummary(shots: readonly CourtShot[]): ZoneSummary {
   const buckets: ZoneBucket[] = [
-    { zone: 4, label: 'Front Left', col: 0, row: 0, count: 0, pct: 0, kills: 0, errors: 0 },
-    { zone: 3, label: 'Front Mid', col: 1, row: 0, count: 0, pct: 0, kills: 0, errors: 0 },
-    { zone: 2, label: 'Front Right', col: 2, row: 0, count: 0, pct: 0, kills: 0, errors: 0 },
-    { zone: 5, label: 'Back Left', col: 0, row: 1, count: 0, pct: 0, kills: 0, errors: 0 },
-    { zone: 6, label: 'Back Mid', col: 1, row: 1, count: 0, pct: 0, kills: 0, errors: 0 },
-    { zone: 1, label: 'Back Right', col: 2, row: 1, count: 0, pct: 0, kills: 0, errors: 0 },
+    { zone: 4, label: 'Front Left', col: 0, row: 0, count: 0, pct: 0, kills: 0, good: 0, errors: 0 },
+    { zone: 3, label: 'Front Mid', col: 1, row: 0, count: 0, pct: 0, kills: 0, good: 0, errors: 0 },
+    { zone: 2, label: 'Front Right', col: 2, row: 0, count: 0, pct: 0, kills: 0, good: 0, errors: 0 },
+    { zone: 5, label: 'Back Left', col: 0, row: 1, count: 0, pct: 0, kills: 0, good: 0, errors: 0 },
+    { zone: 6, label: 'Back Mid', col: 1, row: 1, count: 0, pct: 0, kills: 0, good: 0, errors: 0 },
+    { zone: 1, label: 'Back Right', col: 2, row: 1, count: 0, pct: 0, kills: 0, good: 0, errors: 0 },
   ]
 
   let inCourt = 0
@@ -63,6 +64,7 @@ export function computeZoneSummary(shots: readonly CourtShot[]): ZoneSummary {
     const bucket = buckets[row * 3 + col]!
     bucket.count++
     if (s.outcome === 'kill') bucket.kills++
+    if (s.outcome === 'good') bucket.good++
     if (s.outcome === 'error') bucket.errors++
   }
 
@@ -239,4 +241,121 @@ export function primaryPassers(players: readonly ScoutedPlayer[]): ScoutedPlayer
   return [...players]
     .filter((p) => p.reception.attempts >= 15)
     .sort((a, b) => b.reception.attempts - a.reception.attempts)
+}
+
+export interface ServerRow {
+  key: string
+  playerId: string | null
+  jersey: string
+  player: string
+  /** Exact name in report.shots when a serve chart exists, so clicking opens it directly. */
+  chartPlayer: string | null
+  serveType: string
+  speed: string
+  attempts: number
+  acePct: number | null
+  errorPct: number | null
+  overpassPct: number | null
+  psPct: number | null
+  oppGoodPassPct: number | null
+}
+
+const normName = (s: string) =>
+  s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim()
+
+function matchScoutedPlayer(label: string, players: readonly ScoutedPlayer[]): ScoutedPlayer | null {
+  const words = normName(label).split(/\s+/).filter(Boolean)
+  if (words.length === 0) return null
+  const last = words.at(-1)!
+  const exact = players.filter((p) => normName(p.name) === normName(label))
+  if (exact.length === 1) return exact[0]!
+  const byLast = players.filter((p) => {
+    const pw = normName(p.name).split(/\s+/).filter(Boolean)
+    return pw.at(-1) === last || (pw.length === 1 && words.includes(pw[0]!))
+  })
+  return byLast.length === 1 ? byLast[0]! : null
+}
+
+/** Matches a hitter or server name from a table to its exact chart name in `shotPlayers`. */
+export function findShotPlayer(label: string, shotPlayers: readonly string[]): string | null {
+  const target = normName(label)
+  if (!target) return null
+  const exact = shotPlayers.find((s) => normName(s) === target)
+  if (exact) return exact
+  const words = target.split(/\s+/).filter(Boolean)
+  const last = words.at(-1)!
+  const hits = shotPlayers.filter((s) => {
+    const sw = normName(s).split(/\s+/).filter(Boolean)
+    return sw.at(-1) === last || sw.includes(last)
+  })
+  return hits.length === 1 ? hits[0]! : null
+}
+
+/** Builds the Opponent Servers table from VolleyMetrics serve breakdowns + player-level Opp GP%. */
+export function buildServerRows(report: ScoutingReport): ServerRow[] {
+  const serveShotPlayers = [...new Set(report.shots.filter((s) => s.skill === 'serve' && s.player !== 'Team').map((s) => s.player))]
+  if (report.serveBreakdowns.length > 0) {
+    return report.serveBreakdowns
+      .map((b, i): ServerRow => {
+        const p = matchScoutedPlayer(b.player, report.players)
+        return {
+          key: `${b.player}|${b.serveType}|${i}`,
+          playerId: p?.id ?? null,
+          jersey: p?.jersey ?? '',
+          player: b.player,
+          chartPlayer: findShotPlayer(b.player, serveShotPlayers),
+          serveType: b.serveType,
+          speed: b.speed,
+          attempts: b.attempts,
+          acePct: b.acePct,
+          errorPct: b.errorPct,
+          overpassPct: b.overpassPct,
+          psPct: b.psPct,
+          oppGoodPassPct: p?.serve.oppGoodPassPct ?? null,
+        }
+      })
+      .sort((a, b) => b.attempts - a.attempts)
+  }
+  return report.players
+    .filter((p) => p.serve.attempts > 0)
+    .map((p): ServerRow => ({
+      key: p.id,
+      playerId: p.id,
+      jersey: p.jersey,
+      player: p.name,
+      chartPlayer: findShotPlayer(p.name, serveShotPlayers),
+      serveType: '—',
+      speed: '',
+      attempts: p.serve.attempts,
+      acePct: p.serve.attempts > 0 ? Math.round((p.serve.aces / p.serve.attempts) * 1000) / 10 : null,
+      errorPct: p.serve.errorPct,
+      overpassPct: null,
+      psPct: p.serve.pointScoringPct,
+      oppGoodPassPct: p.serve.oppGoodPassPct,
+    }))
+    .sort((a, b) => b.attempts - a.attempts)
+}
+
+/** One-line defensive positioning (attacks) or serve damage (serves) summary from landing zones. */
+export function zoneCallout(summary: ZoneSummary, skill: ShotSkill): string | null {
+  if (summary.inCourt === 0) return null
+  const ranked = [...summary.zones].filter((z) => z.count > 0).sort((a, b) => b.count - a.count)
+  const first = ranked[0]
+  if (!first) return null
+  const second = ranked[1]
+  if (skill === 'attack') {
+    const firstKillPct = Math.round((first.kills / first.count) * 100)
+    if (second && second.pct >= 18) {
+      const topTwoPct = first.pct + second.pct
+      return `${topTwoPct}% of in-court swings land in Zone ${first.zone} (${first.label.toLowerCase()}, ${first.pct}%) and Zone ${second.zone} (${second.label.toLowerCase()}, ${second.pct}%). Zone ${first.zone} converts at ${firstKillPct}% kills.`
+    }
+    return `Heavy focus on Zone ${first.zone} (${first.label.toLowerCase()}): ${first.pct}% of in-court swings (${firstKillPct}% kills).`
+  }
+  const dmg = (z: ZoneBucket) => Math.round(((z.kills + z.good) / z.count) * 100)
+  const toughest = [...ranked].filter((z) => z.count >= 5).sort((a, b) => dmg(b) - dmg(a))[0]
+  const toughNote =
+    toughest && toughest.kills + toughest.good > 0
+      ? ` Most damage in Zone ${toughest.zone} (${dmg(toughest)}% ace/tough).`
+      : ''
+  return `Targets Zone ${first.zone} (${first.label.toLowerCase()}) most at ${first.pct}% of in-court serves${second && second.pct >= 20 ? `, then Zone ${second.zone} (${second.pct}%)` : ''}.${toughNote}`
 }

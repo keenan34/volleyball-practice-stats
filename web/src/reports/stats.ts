@@ -34,6 +34,7 @@ const rate = (n: number, total: number): number | null => (total === 0 ? null : 
 export const efficiency = (t: Tally): number | null => rate(t.good - t.bad, t.total)
 export const inRate = (t: Tally): number | null => rate(t.total - t.bad, t.total)
 export const goodRate = (t: Tally): number | null => rate(t.good, t.total)
+export const badRate = (t: Tally): number | null => rate(t.bad, t.total)
 export const headline = (view: StatView, t: Tally): number | null => (view === 'short-court' ? goodRate(t) : efficiency(t))
 
 /** Volleyball style: .294, −.068 and 1.000. */

@@ -8,7 +8,7 @@ import { GradeBar } from './GradeBar'
 import { scoreSessions } from './passing'
 import { Badge } from './Rankings'
 import { ruleFor, teamReps, trend, type PlayerView, type ReportModel } from './reportModel'
-import { CONTEXTS, efficiency, formatEfficiency, formatPercent, goodRate, inRate, teamRow, type Tally } from './stats'
+import { badRate, CONTEXTS, efficiency, formatEfficiency, formatPercent, goodRate, inRate, teamRow, type Tally } from './stats'
 
 const WORDS = { attacking: ['Kills', 'Errors', 'Attempts'], serving: ['Aces', 'Errors', 'Serves'], 'short-court': ['Wins', 'Losses', 'Games'] } as const
 const Split = ({ items }: { items: [string, string | number][] }) => (
@@ -55,7 +55,7 @@ export function SkillDetail({ skill, player: p, model, settings, onClose, onProf
   const tally = (t: Tally): [string, string | number][] => {
     const [good, bad, all] = WORDS[skill as keyof typeof WORDS]
     return [[good, t.good], [bad, t.bad], [all, t.total],
-      ...(skill === 'short-court' ? [['Won', formatPercent(goodRate(t))]] : skill === 'serving' ? [['Serves in', formatPercent(inRate(t))], ['Ace rate', formatPercent(goodRate(t))]] : [['Kill rate', formatPercent(goodRate(t))]]) as [string, string][]]
+      ...(skill === 'short-court' ? [['Won', formatPercent(goodRate(t))]] : skill === 'serving' ? [['Serves in', formatPercent(inRate(t))], ['Ace rate', formatPercent(goodRate(t))]] : [['Kill rate', formatPercent(goodRate(t))], ['Error rate', formatPercent(badRate(t))]]) as [string, string][]]
   }
   return (
     <Sheet title={isPassing(skill) ? `${label} passing` : label} onClose={onClose}>

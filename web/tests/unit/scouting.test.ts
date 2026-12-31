@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { describe, expect, it } from 'vitest'
-import { buildHighlights, computeZoneSummary, fmtEff } from '../../src/scouting/insights'
+import { buildHighlights, buildServerRows, computeZoneSummary, fmtEff, zoneCallout } from '../../src/scouting/insights'
 import {
   classifyColor,
   groupRows,
@@ -10,8 +10,9 @@ import {
   parseNum,
   parseScoringByRotation,
 } from '../../src/scouting/pdfParser'
-import { packReport, scoutingId, unpackReport } from '../../src/scouting/sharing'
-import type { CourtShot } from '../../src/scouting/types'
+import { mergeScouting, packReport, scoutingId, unpackReport } from '../../src/scouting/sharing'
+import { mergeStaffReceive, summarizeStaffReceive } from '../../src/scouting/staffReceive'
+import type { CourtShot, StaffReceiveEntry } from '../../src/scouting/types'
 import { DexiePracticeRepository } from '../../src/storage/dexieRepository'
 import { syntheticReport } from '../fixtures/scoutingReport'
 import { noteWithOurName, setCalls, sharedName } from '../../src/scouting/setNames'
@@ -182,5 +183,77 @@ describe('our names for set calls', () => {
     const nameOf = (c: string) => (c === 'Hut' ? 'High' : c)
     expect(noteWithOurName('Out-of-system Hut sets drop to .100', nameOf)).toBe('Out-of-system High sets drop to .100')
     expect(noteWithOurName('Hut is slow', nameOf)).toBe('Hut is slow')
+  })
+})
+
+describe('servers, defensive callout, and staff 0-3 receive stats', () => {
+  it('combines serve breakdowns with player Opp GP%, and falls back when breakdowns are absent', () => {
+    const base = syntheticReport()
+    const fallback = buildServerRows(base)
+    expect(fallback.map((r) => [r.player, r.attempts, r.oppGoodPassPct])).toEqual([
+      ['Charlie', 180, 50],
+      ['Alpha', 150, 40],
+    ])
+    const withBreakdowns = buildServerRows({
+      ...base,
+      serveBreakdowns: [
+        { player: 'Test Alpha', serveType: 'Jump Spin', speed: 'Fast', attempts: 140, acePct: 12, errorPct: 14, overpassPct: 6, psPct: 44 },
+      ],
+    })
+    expect(withBreakdowns[0]).toMatchObject({ player: 'Test Alpha', jersey: '10', serveType: 'Jump Spin', oppGoodPassPct: 40 })
+  })
+
+  it('summarizes top landing zones for attacks and serves', () => {
+    const atkShots: CourtShot[] = [
+      { skill: 'attack', player: 'Team', category: 'Go', phase: 'all', rotation: null, x1: 90, y1: 45, x2: 15, y2: 85, outcome: 'kill' },
+      { skill: 'attack', player: 'Team', category: 'Go', phase: 'all', rotation: null, x1: 90, y1: 45, x2: 20, y2: 90, outcome: 'inplay' },
+      { skill: 'attack', player: 'Team', category: 'Go', phase: 'all', rotation: null, x1: 90, y1: 45, x2: 50, y2: 85, outcome: 'kill' },
+    ]
+    const callout = zoneCallout(computeZoneSummary(atkShots), 'attack')
+    expect(callout).toContain('Zone 5')
+    expect(callout).toContain('Zone 6')
+  })
+
+  it('calculates, saves, sync-merges, and preserves staff 0-3 receive grades across PDF re-imports', async () => {
+    const entry: StaffReceiveEntry = {
+      id: 'p1',
+      jersey: '10',
+      name: 'Alpha',
+      float: { n0: 1, n1: 2, n2: 3, n3: 4 },
+      topspin: { n0: 2, n1: 2, n2: 1, n3: 0 },
+      updatedAt: '2026-01-12T10:00:00.000Z',
+    }
+    const summary = summarizeStaffReceive(entry)
+    expect(summary.split).toBe(true)
+    expect(summary.total.reps).toBe(15)
+    expect(summary.float?.meanGrade).toBeCloseTo(2.0, 2)
+    expect(summary.topspin?.meanGrade).toBeCloseTo(0.8, 2)
+
+    const repo = new DexiePracticeRepository(`staff-receive-${crypto.randomUUID()}`)
+    const saved = await repo.saveScoutingReport(syntheticReport())
+    await repo.saveStaffReceive(saved.id, [entry])
+    // Re-importing the VolleyMetrics PDF keeps the staff 0-3 stats intact.
+    await repo.saveScoutingReport(syntheticReport())
+    const after = (await repo.listScoutingReports())[0]!
+    expect(after.staffReceive).toEqual([entry])
+
+    // Packing and merging across two devices keeps edits from both.
+    const packed = packReport(after)
+    expect(unpackReport(packed).staffReceive).toEqual([entry])
+    const otherEntry: StaffReceiveEntry = {
+      id: 'p2',
+      jersey: '1',
+      name: 'Bravo',
+      all: { n0: 0, n1: 1, n2: 4, n3: 5 },
+      updatedAt: '2026-01-12T11:00:00.000Z',
+    }
+    const merged = mergeScouting(
+      packReport(syntheticReport()),
+      packed,
+      packReport({ ...syntheticReport(), staffReceive: [otherEntry] }),
+    )
+    expect(merged.report.staffReceive?.map((e) => e.id).sort()).toEqual(['p1', 'p2'])
+    expect(mergeStaffReceive([entry], [], [entry])).toBeUndefined()
+    await repo.db.delete()
   })
 })

@@ -107,3 +107,48 @@ test('a pasted roster shows who is gone, new and back', async ({ page }) => {
   await expect(hitter.locator('optgroup[label^=New] option')).toHaveText([`Kim Foxtrot · MB · 6'7" · Fr.`])
   await expect(hitter.locator('optgroup[label^=New] option')).toBeDisabled()
 })
+
+test('tables sort, servers appear on the scout tab with heat map links, and staff can enter 0-3 receive stats', async ({ page }) => {
+  await load(page)
+
+  // Opponent Servers card is on the 1-Page Scout with Opp GP% and clicks through to Serve Heat Map.
+  const servers = page.getByRole('region', { name: 'Opponent servers' })
+  await expect(servers).toContainText('Demo Alpha')
+  await expect(servers).toContainText('Jump Float')
+  await expect(servers).toContainText('40.0%')
+  await servers.getByRole('button', { name: /Demo Alpha/ }).click()
+  await expect(page.getByRole('heading', { name: /Demo Alpha — Jump Float/ })).toBeVisible()
+  await expect(page.locator('.scout-focus-box')).toContainText('Zone 1')
+
+  // Set-call pill jumps directly into that attack route's heat map with a Defensive focus callout.
+  await page.getByRole('button', { name: '1-Page Scout', exact: true }).click()
+  await page.locator('.scout-set-pills button.scout-pill-btn').first().click()
+  await expect(page.getByRole('heading', { name: /Go Sets/ })).toBeVisible()
+  await expect(page.locator('.scout-focus-box')).toContainText('Defensive focus')
+
+  // Staff 0-3 receive stats can be entered, survive reload + PDF re-import, and show alongside VM index.
+  await page.getByRole('button', { name: '1-Page Scout', exact: true }).click()
+  await page.getByRole('button', { name: 'Add 0–3 receive stats' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Staff Receive Stats (0–3 scale)' })
+  await dialog.getByLabel('#10 Alpha grade 3').fill('4')
+  await dialog.getByLabel('#10 Alpha grade 1').fill('2')
+  await dialog.getByLabel('New passer jersey').fill('25')
+  await dialog.getByLabel('New passer name').fill('Casey New')
+  await dialog.getByRole('button', { name: 'Add player' }).click()
+  await dialog.getByLabel('#25 Casey New grade 2').fill('5')
+  await dialog.getByRole('button', { name: 'Save 0–3 stats' }).click()
+  await expect(page.getByText('2.33')).toBeVisible()
+  await expect(page.getByText('#25 Casey New')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('#25 Casey New')).toBeVisible()
+  await page.locator('input[type=file]').setInputFiles(file())
+  await expect(page.getByText('#25 Casey New')).toBeVisible()
+
+  // Full Stats table sorts by Error %.
+  await page.getByRole('button', { name: 'Full Stats', exact: true }).click()
+  const table = page.locator('.scout-table').first()
+  await table.getByRole('button', { name: 'Err%', exact: true }).click()
+  await expect(table.locator('tbody tr').first()).toContainText('Bravo')
+  await table.getByRole('button', { name: 'Kills', exact: true }).click()
+  await expect(table.locator('tbody tr').first()).toContainText('Alpha')
+})

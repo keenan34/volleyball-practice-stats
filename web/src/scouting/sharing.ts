@@ -1,5 +1,6 @@
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate'
 import { isOpponentRoster } from './opponentRoster'
+import { isStaffReceiveList, mergeStaffReceive } from './staffReceive'
 import type { CourtShot, ScoutingReport } from './types'
 
 export const NOTE_LENGTH = 300
@@ -47,7 +48,8 @@ function isReport(v: object): v is ScoutingReport {
     typeof r.totals === 'object' && r.totals !== null &&
     r.players.every((p) => typeof p?.name === 'string' && !!p.attack && !!p.serve && !!p.reception) &&
     Array.isArray(r.notes) && r.notes.every((n) => typeof n === 'string') && r.shots.every(isShot) &&
-    (r.roster === undefined || isOpponentRoster(r.roster))
+    (r.roster === undefined || isOpponentRoster(r.roster)) &&
+    (r.staffReceive === undefined || isStaffReceiveList(r.staffReceive))
 }
 
 /** The later import wins, and bench notes added or removed on either device are kept that way. */
@@ -57,5 +59,10 @@ export function mergeScouting(base: ScoutingData | null, mine: ScoutingData, the
   const notes = [...new Set([...t, ...m])].filter((n) => (b.includes(n) ? m.includes(n) && t.includes(n) : true))
   const updatedAt = mine.report.updatedAt > theirs.report.updatedAt ? mine.report.updatedAt : theirs.report.updatedAt
   const rosters = [mine.report.roster, theirs.report.roster].filter((r) => r !== undefined).sort((x, y) => y.savedAt.localeCompare(x.savedAt))
-  return { shots: later.shots, report: { ...later.report, notes, updatedAt, ...(rosters[0] && { roster: rosters[0] }) } }
+  const staffReceive = mergeStaffReceive(base?.report.staffReceive, mine.report.staffReceive, theirs.report.staffReceive)
+  const report = { ...later.report, notes, updatedAt }
+  if (rosters[0]) report.roster = rosters[0]
+  if (staffReceive) report.staffReceive = staffReceive
+  else delete report.staffReceive
+  return { shots: later.shots, report }
 }
