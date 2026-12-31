@@ -159,3 +159,30 @@
 .scout-renames label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0.75rem; align-items: center; }
 .scout-renames span { font-weight: 600; overflow-wrap: anywhere; }
 .scout-renames input { width: 100%; min-width: 0; }
+
+/* Who left, who is new and who is back */
+.scout-roster { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); gap: 1.25rem; align-items: start; }
+.scout-roster-group { display: grid; gap: 0.5rem; align-content: start; }
+.scout-roster-group h4 { margin: 0; font-size: 0.9rem; }
+.scout-roster-group.gone h4 { color: var(--work-text); }
+.scout-roster-group.new h4 { color: var(--strong-text); }
+.scout-roster-group ul { display: grid; gap: 0.1rem 1.25rem; margin: 0; padding: 0; list-style: none; }
+.scout-roster-group.back ul { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
+.scout-roster-group li { display: grid; padding-block: 0.35rem; border-bottom: 1px solid var(--row-line); font-size: 0.88rem; min-width: 0; overflow-wrap: anywhere; }
+.scout-roster-group li span { color: var(--secondary); font-size: 0.82rem; }
+.scout-table .player-now { display: block; color: var(--secondary); font-size: 0.76rem; }
+@media (max-width: 900px) { .scout-roster { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .scout-roster-group.back { grid-column: 1 / -1; } }
+@media (max-width: 480px) { .scout-roster { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  /* Everything a coach needs, on two sheets. */
+  .page:has(.scout-wrap) > .titlebar, .scout-roster ~ p, .scout-table .player-now { display: none; }
+  html:has(.scout-wrap) { font-size: 12.5px; }
+  .scout-table th, .scout-table td { padding: 0.3rem 0.35rem !important; }
+  .scout-notes-list li { padding-block: 0.15rem !important; }
+  .scout-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+  .scout-roster { gap: 6px 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .scout-roster-group { gap: 2px; }
+  .scout-roster-group.back { grid-column: 1 / -1; }
+  .scout-roster-group li { display: flex; justify-content: space-between; gap: 6px; padding-block: 1px; font-size: 8pt; }
+  .scout-roster-group li span { font-size: 8pt; }
+}

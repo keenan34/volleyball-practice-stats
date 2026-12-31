@@ -153,6 +153,22 @@ export interface ServeBreakdown {
   psPct: number | null
 }
 
+/** One line of a college's own roster page. Anything the page leaves out is empty. */
+export interface OpponentPlayer {
+  jersey: string
+  name: string
+  position: string
+  height: string
+  year: string
+}
+
+export interface OpponentRoster {
+  /** Such as 2027, or empty if the page did not say. */
+  season: string
+  savedAt: string
+  players: OpponentPlayer[]
+}
+
 export interface ScoutingReport {
   id: string
   teamName: string
@@ -171,4 +187,6 @@ export interface ScoutingReport {
   shots: CourtShot[]
   /** Editable coach game-plan bullets for this opponent. */
   notes: string[]
+  /** Pasted from the college's website, to see who left since the report. */
+  roster?: OpponentRoster
 }

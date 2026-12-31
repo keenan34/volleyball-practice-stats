@@ -130,6 +130,17 @@ describe('importing a newer workbook for one date', () => {
     expect(on(later, DAY)).toEqual(added)
     expect(on(later, '2027-01-05')).toEqual([])
   })
+  it('leaves out totals from a deleted day, but still finds what is new', () => {
+    const first = stored(addSince(build(NEWER), stored(build()), DAY).history)
+    const isDay = (s: { localDate?: string | null }) => s.localDate === DAY
+    const plain = first.stats.filter(isDay).map(({ id: _, batchId: __, ...s }) => s)
+    const after = { ...first, stats: first.stats.filter((s) => !isDay(s)), batch: { ...first.batch, removed: { reps: [], counts: [], stats: plain } } }
+    const more = { ...NEWER, 'Serve Stats': { ...NEWER['Serve Stats']!, C3: 4, E3: 17 } }
+    const { history, unsplit } = addSince(build(more), after, '2027-01-05')
+    expect(unsplit).toEqual([])
+    expect(on(history, DAY)).toEqual([])
+    expect(on(history, '2027-01-05')).toEqual([['a', 'serve', null, 1, 0, 2]])
+  })
   it('keeps a lowered total whole and undated', () => {
     const { history, unsplit } = addSince(build(), stored(build(NEWER)), DAY)
     expect(unsplit).toEqual(['a'])
@@ -177,6 +188,38 @@ describe('stored history', () => {
     expect(dated.map((s) => s.id)).toEqual(['excel-2026-10-06'])
     await repo.removeHistory()
     expect(await sessions()).toEqual([])
+  })
+  it('deletes one day, and importing the workbook again does not bring it back', async () => {
+    await load()
+    const [undated, dated] = await sessions()
+    expect([undated!.id, dated!.id]).toEqual(['excel-undated', 'excel-2026-10-06'])
+    await repo.removeHistoryDay('2026-10-06')
+    expect((await sessions()).map((s) => s.id)).toEqual(['excel-undated'])
+    await expect(repo.removeHistoryDay('2026-10-06')).rejects.toThrow('already deleted')
+    // Another import of the same sheet, then a backup and restore, then one more.
+    const again = async () => {
+      const players = await repo.listPlayers()
+      const id = (jersey: string) => matchJersey(jersey, players)
+      const next = buildHistory(read(), { names: { Avery: id('4'), Jo: id('7') }, jerseys: { '4': id('4'), '7': id('7') } }, 'x.xlsx', true)
+      await repo.saveHistory(addSince(next, (await repo.getHistory())!, '2026-12-30').history)
+    }
+    const left = scoreSessions(await sessions(), { serveType: 'float' }).reps
+    await again()
+    expect((await sessions()).map((s) => s.id)).toEqual(['excel-undated'])
+    const backup = parseBackup(serializeBackup(await repo.exportData()))
+    repo = new DexiePracticeRepository(`import-${crypto.randomUUID()}`)
+    await repo.restoreData(backup.data)
+    await again()
+    expect(scoreSessions(await sessions(), { serveType: 'float' }).reps).toBe(left)
+    // The totals without a date can go too, and nothing comes back.
+    await repo.removeHistoryDay(null)
+    await again()
+    expect(await sessions()).toEqual([])
+    expect((await repo.getHistory())!.stats).toEqual([])
+    // Removing the whole import starts over.
+    await repo.removeHistory()
+    await load()
+    expect(await sessions()).toHaveLength(2)
   })
   it('survives a backup, and version 1 backups still open', async () => {
     await load()

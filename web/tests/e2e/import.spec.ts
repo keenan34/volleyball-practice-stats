@@ -95,6 +95,21 @@ test('pastes a roster, imports the workbook once, and reports it', async ({ page
   await expect(page.locator('tbody tr', { hasText: 'Avery Stone' })).toContainText('.500')
   await page.getByRole('link', { name: 'Passing', exact: true }).click()
   await expect(page.getByTestId('empty')).toBeVisible()
+
+  // One Excel practice can be deleted, and the others stay.
+  await page.goto('/#/practices')
+  const rows = page.locator('a.practice')
+  await expect(rows).toHaveCount(3)
+  await page.getByRole('button', { name: 'Delete the Wednesday, December 30, 2026 practice' }).click()
+  await expect(page.getByRole('dialog')).toContainText('permanently deletes 4 attacks from this device')
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await expect(day).toBeVisible()
+  await page.getByRole('button', { name: 'Delete the Wednesday, December 30, 2026 practice' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(rows).toHaveCount(2)
+  await expect(day).toHaveCount(0)
+  await page.reload()
+  await expect(rows).toHaveCount(2)
   expect(outside).toEqual([])
 })
 

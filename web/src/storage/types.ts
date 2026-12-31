@@ -144,6 +144,15 @@ export interface ImportBatch {
   id: string
   fileName: string
   importedAt: string
+  /** What was in practices someone deleted. The sheet still has it, so a later import must leave it out. */
+  removed?: RemovedHistory
+}
+
+export interface RemovedHistory {
+  /** Made by `repKey`. */
+  reps: string[]
+  counts: Omit<HistoricalCount, 'id' | 'batchId'>[]
+  stats: StatInput[]
 }
 
 /** A single grade from the old sheet. It has no time, and maybe no date, so none is invented. */
@@ -263,6 +272,8 @@ export interface PracticeRepository {
   /** Replaces any earlier Excel import. Practices recorded in the app are not touched. */
   saveHistory(input: HistoryInput): Promise<void>
   removeHistory(): Promise<void>
+  /** Deletes one day of the import, or everything without a date. */
+  removeHistoryDay(localDate: string | null): Promise<void>
   /** Adds players not already listed. Can also retire the demo passers. */
   addPlayers(input: { displayName: string; jersey: string }[], retireDemo: boolean): Promise<number>
   apply(operation: Operation): Promise<'applied' | 'duplicate'>

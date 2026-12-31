@@ -184,6 +184,20 @@ describe('sync', () => {
     await a.sync()
     expect(await a.repo.listScoutingReports()).toHaveLength(1)
   })
+  it('keeps the newer opponent roster, even when another device imports the report again', async () => {
+    const report = syntheticReport()
+    const roster = (season: string) => ({ season, players: [{ jersey: '1', name: 'Test Bravo', position: 'L', height: '', year: 'So.' }] })
+    await a.repo.saveScoutingReport(report)
+    await a.sync()
+    await b.sync()
+    await a.repo.saveOpponentRoster(report.id, roster('2027'))
+    await b.repo.saveScoutingReport({ ...report, importedAt: '2026-06-01T00:00:00.000Z', matchCount: 20 })
+    for (const d of [a, b, a]) await d.sync()
+    for (const d of [a, b]) {
+      expect(await d.repo.listScoutingReports()).toMatchObject([{ matchCount: 20, roster: roster('2027') }])
+      expect(await d.engine.pending()).toBe(0)
+    }
+  })
   it('shares our names for set calls, and combines two coaches’ changes', async () => {
     await a.repo.renameSets([{ id: 'Go', name: 'Shoot' }, { id: 'Hut', name: 'High' }])
     await a.sync()

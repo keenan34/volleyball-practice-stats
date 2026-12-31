@@ -4,8 +4,10 @@ import { DETAIL_LENGTH, isDetail } from '../roster/details'
 import { isPhoto } from '../roster/photo'
 import { NOTE_LENGTH, scoutingId } from '../scouting/sharing'
 import { SET_NAME_LENGTH, SET_NAMES_KEY, type SetName } from '../scouting/setNames'
-import type { ScoutingReport } from '../scouting/types'
+import { refreshNotes } from '../scouting/insights'
+import type { OpponentRoster, ScoutingReport } from '../scouting/types'
 import { isLineup } from './lineupRules'
+import { repKey } from './repKey'
 import { settingsProblem } from './settings'
 import {
   StaleRevisionError,
@@ -343,9 +345,10 @@ export class DexiePracticeRepository implements PracticeRepository {
       if (counts.some((c) => [c.n0, c.n1, c.n2, c.n3].some((n) => !Number.isInteger(n) || n < 0))) {
         throw new ValidationError('The import has an invalid count.')
       }
+      const removed = (await importBatches.toArray())[0]?.removed
       await Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear(), historicalStats.clear()])
       const batchId = crypto.randomUUID()
-      await importBatches.add({ id: batchId, fileName, importedAt: new Date().toISOString() })
+      await importBatches.add({ id: batchId, fileName, importedAt: new Date().toISOString(), ...(removed && { removed }) })
       await historicalReps.bulkAdd(reps.map((r) => ({ ...r, id: crypto.randomUUID(), batchId })))
       await historicalCounts.bulkAdd(counts.map((c) => ({ ...c, id: crypto.randomUUID(), batchId })))
       await historicalStats.bulkAdd(stats.map((s) => ({ ...s, id: crypto.randomUUID(), batchId })))
@@ -357,6 +360,31 @@ export class DexiePracticeRepository implements PracticeRepository {
     await this.db.transaction('rw', [importBatches, historicalReps, historicalCounts, historicalStats, this.db.outbox], async () => {
       await this.touch('history')
       await Promise.all([importBatches.clear(), historicalReps.clear(), historicalCounts.clear(), historicalStats.clear()])
+    })
+  }
+
+  async removeHistoryDay(localDate: string | null): Promise<void> {
+    const { importBatches, historicalReps, historicalCounts, historicalStats } = this.db
+    await this.db.transaction('rw', [importBatches, historicalReps, historicalCounts, historicalStats, this.db.outbox], async () => {
+      const [batch] = await importBatches.toArray()
+      const onDay = (r: { localDate?: string | null }) => (r.localDate ?? null) === localDate
+      const [reps, counts, stats] = [
+        await historicalReps.filter(onDay).toArray(), await historicalCounts.filter(onDay).toArray(), await historicalStats.filter(onDay).toArray(),
+      ]
+      if (!batch || reps.length + counts.length + stats.length === 0) throw new ValidationError('That practice was already deleted.')
+      const before = batch.removed ?? { reps: [], counts: [], stats: [] }
+      await importBatches.put({
+        ...batch,
+        removed: {
+          reps: [...before.reps, ...reps.map(repKey)],
+          counts: [...before.counts, ...counts.map(({ id: _, batchId: __, ...c }) => c)],
+          stats: [...before.stats, ...stats.map(({ id: _, batchId: __, ...s }) => s)],
+        },
+      })
+      await historicalReps.bulkDelete(reps.map((r) => r.id))
+      await historicalCounts.bulkDelete(counts.map((c) => c.id))
+      await historicalStats.bulkDelete(stats.map((s) => s.id))
+      await this.touch('history')
     })
   }
 
@@ -547,11 +575,12 @@ export class DexiePracticeRepository implements PracticeRepository {
     return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
 
-  /** Importing a college again replaces its numbers and keeps the coach's notes. */
+  /** Importing a college again replaces its numbers and keeps the coach's notes and their roster. */
   async saveScoutingReport(report: ScoutingReport): Promise<ScoutingReport> {
     return this.db.transaction('rw', this.db.scoutingReports, this.db.outbox, async () => {
       const before = await this.db.scoutingReports.get(report.id)
       const saved: ScoutingReport = { ...report, notes: before?.notes.length ? before.notes : report.notes, updatedAt: new Date().toISOString() }
+      if (before?.roster) saved.roster = before.roster
       await this.db.scoutingReports.put(saved)
       await this.touch(report.id)
       return saved
@@ -565,6 +594,19 @@ export class DexiePracticeRepository implements PracticeRepository {
       if (!existing) throw new ValidationError('That scouting report no longer exists.')
       const notes = [...new Set(change(existing.notes).map((n) => n.trim().slice(0, NOTE_LENGTH)).filter(Boolean))]
       await this.db.scoutingReports.put({ ...existing, notes, updatedAt: new Date().toISOString() })
+      await this.touch(id)
+    })
+  }
+
+  /** Adds the college's current roster. Automatic notes about players who left are replaced. */
+  async saveOpponentRoster(id: string, roster: Omit<OpponentRoster, 'savedAt'>): Promise<void> {
+    if (roster.players.length === 0) throw new ValidationError('No players were found.')
+    await this.db.transaction('rw', this.db.scoutingReports, this.db.outbox, async () => {
+      const existing = await this.db.scoutingReports.get(id)
+      if (!existing) throw new ValidationError('That scouting report no longer exists.')
+      const now = new Date().toISOString()
+      const next: ScoutingReport = { ...existing, roster: { ...roster, savedAt: now }, updatedAt: now }
+      await this.db.scoutingReports.put({ ...next, notes: refreshNotes(existing, next) })
       await this.touch(id)
     })
   }

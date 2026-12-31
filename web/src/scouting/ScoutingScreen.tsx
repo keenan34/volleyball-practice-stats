@@ -17,6 +17,8 @@ import {
   rotationRank,
 } from './insights'
 import { parseVolleyMetricsPdf } from './pdfParser'
+import { compareRoster, sameName } from './opponentRoster'
+import { RosterCheck } from './RosterCheck'
 import { RenameSets } from './RenameSets'
 import { noteWithOurName, setCalls } from './setNames'
 import { NOTE_LENGTH } from './sharing'
@@ -203,6 +205,15 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     [active],
   )
 
+  const rosterChange = useMemo(() => (active?.roster ? compareRoster(active.players, active.roster) : null), [active])
+  const gone = useMemo(() => new Set(rosterChange?.gone.map((p) => p.id)), [rosterChange])
+  const nowById = useMemo(() => new Map(rosterChange?.back.map((b) => [b.player.id, b.now])), [rosterChange])
+  /** Height and year under a name, once the roster is known. */
+  const heightYear = (id: string) => {
+    const now = nowById.get(id)
+    const text = now && [now.height, now.year].filter(Boolean).join(' · ')
+    return text ? <small className="player-now">{text}</small> : null
+  }
   const highlights = useMemo(() => (active ? buildHighlights(active) : []), [active])
   const rotExtreme = useMemo(() => (active ? rotationRank(active.rotations) : { weakest: null, strongest: null }), [active])
   const hitters = useMemo(() => (active ? primaryHitters(active.players) : []), [active])
@@ -423,6 +434,13 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                   </div>
                 </section>
 
+                <RosterCheck key={active.id} report={active} change={rosterChange} shared={member !== null}
+                  onSave={async (roster) => {
+                    await repository.saveOpponentRoster(active.id, roster)
+                    reload()
+                    syncNow()
+                  }} />
+
                 {/* Rotation Breakdown */}
                 <section className="panel scout-section">
                   <div className="scout-sec-head">
@@ -495,9 +513,11 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                             <tr key={p.id}>
                               <td>
                                 <b>#{p.jersey} {p.name}</b>
-                                {tone === 'low' && <small className="tag-inline low">Target</small>}
-                                {tone === 'strong' && <small className="tag-inline strong">Avoid</small>}
+                                {gone.has(p.id) && <small className="tag-inline low">Gone</small>}
+                                {!gone.has(p.id) && tone === 'low' && <small className="tag-inline low">Target</small>}
+                                {!gone.has(p.id) && tone === 'strong' && <small className="tag-inline strong">Avoid</small>}
                                 {tone === 'limited' && <small className="tag-inline limited">Small n</small>}
+                                {heightYear(p.id)}
                               </td>
                               <td>{p.reception.attempts}</td>
                               <td><b>{fmtIdx(p.reception.index)}</b></td>
@@ -533,7 +553,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                       <tbody>
                         {hitters.slice(0, 8).map((p) => (
                           <tr key={p.id}>
-                            <td><b>#{p.jersey} {p.name}</b></td>
+                            <td><b>#{p.jersey} {p.name}</b>{gone.has(p.id) && <small className="tag-inline low">Gone</small>}{heightYear(p.id)}</td>
                             <td><small>{p.role.slice(0, 3)}</small></td>
                             <td>{p.attack.attempts}</td>
                             <td>{fmtPct(p.attack.killPct, 1)}</td>
@@ -671,7 +691,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                           <option value="all">All Servers</option>
                         )}
                         {shotPlayers.map((name) => (
-                          <option key={name} value={name}>{name}</option>
+                          <option key={name} value={name}>{name}{active.players.some((p) => gone.has(p.id) && sameName(p.name, name)) && ' (gone)'}</option>
                         ))}
                       </select>
                     </label>
@@ -790,6 +810,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                       <thead>
                         <tr>
                           <th>Player</th>
+                          {rosterChange && <><th>Height</th><th>Year</th></>}
                           <th>Role</th>
                           <th>Sets</th>
                           <th>Att</th>
@@ -806,7 +827,8 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                       <tbody>
                         {active.players.map((p) => (
                           <tr key={p.id}>
-                            <td><b>#{p.jersey} {p.name}</b></td>
+                            <td><b>#{p.jersey} {p.name}</b>{gone.has(p.id) && <small className="tag-inline low">Gone</small>}</td>
+                            {rosterChange && <><td>{nowById.get(p.id)?.height || '—'}</td><td>{nowById.get(p.id)?.year || '—'}</td></>}
                             <td><small>{p.role}</small></td>
                             <td>{p.setsPlayed}</td>
                             <td>{p.attack.attempts}</td>
