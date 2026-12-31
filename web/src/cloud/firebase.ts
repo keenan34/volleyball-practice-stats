@@ -23,7 +23,7 @@ if (EMULATOR) {
 }
 
 const members = collection(db, 'teams/lfc/members')
-const areas = { docs: collection(db, 'teams/lfc/docs'), plans: collection(db, 'teams/lfc/plans'), scouting: collection(db, 'teams/lfc/scouting') }
+const areas = { docs: collection(db, 'teams/lfc/docs'), plans: collection(db, 'teams/lfc/plans'), scouting: collection(db, 'teams/lfc/scouting'), names: collection(db, 'teams/lfc/names') }
 const SIGNING_IN = 'lfc-signing-in'
 
 /** Turns Firebase errors into ones the app explains, and never waits forever on a weak signal. */

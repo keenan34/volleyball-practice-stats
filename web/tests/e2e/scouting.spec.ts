@@ -51,3 +51,26 @@ test('a wrong file is explained, and removing a report asks first', async ({ pag
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByRole('heading', { name: 'Drop a VolleyMetrics' })).toBeVisible()
 })
+
+test('set calls can be renamed to our own words', async ({ page }) => {
+  await load(page)
+  const pills = page.locator('.scout-set-pills')
+  await expect(pills).toBeVisible()
+  const first = (await pills.locator('b').first().textContent())!
+  const rename = async (name: string) => {
+    await page.getByRole('button', { name: 'Rename set calls' }).click()
+    await page.getByRole('textbox', { name: first, exact: true }).fill(name)
+    await page.getByRole('button', { name: 'Save names' }).click()
+  }
+  await rename('Shoot')
+  await expect(pills.locator('b').first()).toHaveText('Shoot')
+  await page.reload()
+  await expect(pills.locator('b').first()).toHaveText('Shoot')
+  // The heat map uses it too, and still finds the same balls.
+  await page.getByRole('button', { name: 'Heat Maps', exact: true }).click()
+  await page.locator('.scout-select', { hasText: 'Set call' }).locator('select').selectOption(first)
+  await expect(page.getByRole('heading', { name: 'Shoot Sets' })).toBeVisible()
+  await page.getByRole('button', { name: '1-Page Scout', exact: true }).click()
+  await rename('')
+  await expect(pills.locator('b').first()).toHaveText(first)
+})

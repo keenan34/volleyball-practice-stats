@@ -14,6 +14,7 @@ import { packReport, scoutingId, unpackReport } from '../../src/scouting/sharing
 import type { CourtShot } from '../../src/scouting/types'
 import { DexiePracticeRepository } from '../../src/storage/dexieRepository'
 import { syntheticReport } from '../fixtures/scoutingReport'
+import { noteWithOurName, setCalls, sharedName } from '../../src/scouting/setNames'
 
 describe('VolleyMetrics PDF parser helpers', () => {
   it('parses numbers with unicode minus and dashes', () => {
@@ -166,5 +167,20 @@ describe('Scouting insights and zones', () => {
     expect(await repo.listScoutingReports()).toMatchObject([{ id: 'scout-northside-college', notes: ['Keep me'] }])
     expect((await repo.db.outbox.toArray()).map((o) => o.key)).toEqual(['scout-northside-college'])
     await repo.db.delete()
+  })
+})
+
+describe('our names for set calls', () => {
+  it('lists every attack call once, most used first, without rotations or serves', () => {
+    const shot = { skill: 'attack' as const, player: 'Team', category: 'Bic', phase: 'all' as const, rotation: null, x1: 1, y1: 1, x2: 1, y2: 1, outcome: 'kill' as const }
+    const report = { ...syntheticReport(), shots: [shot, { ...shot, category: 'Rotation 1', rotation: 1 as const }, { ...shot, skill: 'serve' as const, category: 'Jump Float' }] }
+    expect(setCalls([report, report])).toEqual(['Go', 'Hut', 'Bic'])
+  })
+  it('spots a name used twice, and renames only automatic notes', () => {
+    expect(sharedName(['Go', 'Hut', ' go '])).toBe('go')
+    expect(sharedName(['Go', 'Hut'])).toBeNull()
+    const nameOf = (c: string) => (c === 'Hut' ? 'High' : c)
+    expect(noteWithOurName('Out-of-system Hut sets drop to .100', nameOf)).toBe('Out-of-system High sets drop to .100')
+    expect(noteWithOurName('Hut is slow', nameOf)).toBe('Hut is slow')
   })
 })

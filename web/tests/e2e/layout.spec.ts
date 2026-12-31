@@ -237,5 +237,8 @@ for (const view of ['1-Page Scout', 'Heat Maps', 'Full Stats']) {
     await everySize(page, `scouting, ${view}`)
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
     await everySize(page, `scouting, ${view}, text doubled`, [[320, 800], [390, 844], [750, 900]])
+    if (view !== '1-Page Scout') return
+    await page.getByRole('button', { name: 'Rename set calls' }).click()
+    await everySize(page, 'renaming set calls, text doubled', [[320, 800], [390, 844], [750, 900]])
   })
 }

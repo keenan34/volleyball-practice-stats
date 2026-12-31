@@ -1,3 +1,4 @@
+import { SET_NAMES_KEY } from '../scouting/setNames'
 import { isScoutingKey } from '../scouting/sharing'
 import type { Availability, Change, Drill, HistoricalCount, HistoricalRep, HistoricalStat, ImportBatch, Player, Practice, Reception, SavedLineup, Team } from '../storage/types'
 
@@ -36,14 +37,14 @@ export interface LineupData {
 }
 
 /**
- * Lineups are kept apart, in `plans`, and opponents in `scouting`. Older versions of the app stop
+ * Lineups are kept apart, in `plans`, opponents in `scouting`, and our names for set calls in `names`. Older versions of the app stop
  * syncing if they meet a document they do not know, and they never look there.
  */
-export type CloudArea = 'docs' | 'plans' | 'scouting'
-export const areaOf = (key: string): CloudArea => (key === 'lineups' ? 'plans' : isScoutingKey(key) ? 'scouting' : 'docs')
+export type CloudArea = 'docs' | 'plans' | 'scouting' | 'names'
+export const areaOf = (key: string): CloudArea => (key === 'lineups' ? 'plans' : key === SET_NAMES_KEY ? 'names' : isScoutingKey(key) ? 'scouting' : 'docs')
 
 export interface CloudDoc {
-  /** 'roster', 'history', 'lineups', 'practice-<id>' or 'scout-<college>'. */
+  /** 'roster', 'history', 'lineups', 'setnames', 'practice-<id>' or 'scout-<college>'. */
   key: string
   version: number
   updatedAt: string

@@ -1,3 +1,4 @@
+import type { SetNamesData } from '../scouting/setNames'
 import type { Change, Drill, Reception } from '../storage/types'
 import type { HistoryData, LineupData, PracticeData, RosterData } from './types'
 
@@ -77,6 +78,11 @@ export const mergeRoster = (base: RosterData | null, mine: RosterData, theirs: R
 export const mergeLineups = (base: LineupData | null, mine: LineupData, theirs: LineupData): LineupData => ({
   lineups: rows(base?.lineups, mine.lineups, theirs.lineups, (m, t) => (m.updatedAt >= t.updatedAt ? m : t)),
   availability: rows(base?.availability, mine.availability, theirs.availability, (m, t) => (m.since >= t.since ? m : t)),
+})
+
+/** For the same set call, the later name wins. */
+export const mergeSetNames = (base: SetNamesData | null, mine: SetNamesData, theirs: SetNamesData): SetNamesData => ({
+  names: rows(base?.names, mine.names, theirs.names, (m, t) => (m.updatedAt >= t.updatedAt ? m : t)),
 })
 
 /** An import is replaced whole, so the two are never mixed and counted twice. */
