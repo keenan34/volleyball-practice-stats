@@ -217,6 +217,10 @@ test('a slideshow opens on its owner’s devices and nobody else’s', async ({ 
   await synced(two)
   await two.goto('/#/slides')
   await expect(two.locator('canvas[data-page="1"]')).toBeVisible({ timeout: 20_000 })
+  // Refreshing opens the page before the sign-in has loaded.
+  await two.reload()
+  await expect(two.locator('canvas[data-page="1"]')).toBeVisible({ timeout: 20_000 })
+  await expect(two.getByRole('alert')).toHaveCount(0)
   await two.locator('.slide-bar').getByRole('button', { name: 'Next slide', exact: true }).click()
   await expect(two.locator('canvas[data-page="2"]')).toBeVisible()
   await two.keyboard.press('ArrowLeft')

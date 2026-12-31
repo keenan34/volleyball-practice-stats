@@ -103,22 +103,30 @@ export function saveMember({ email, name, role }: Member): Promise<void> {
 
 export const removeMember = (email: string): Promise<void> => call(() => deleteDoc(doc(members, email)))
 
-const mySlides = () => collection(db, 'teams/lfc/slides', myEmail(), 'parts')
+/** The page can open before the saved sign-in has loaded, so this waits to know whose slides to ask for. */
+async function mySlides() {
+  await auth.authStateReady()
+  const email = myEmail()
+  if (!email) throw new Error('Your sign-in has ended. Sign in again to open your slideshow.')
+  return collection(db, 'teams/lfc/slides', email, 'parts')
+}
 /** A few megabytes can take a while on gym Wi-Fi. */
 const SLIDES_WAIT = 120_000
 
 export async function mySlideshow(): Promise<{ pdf: Uint8Array; savedAt: string } | null> {
-  const { docs } = await call(() => getDocs(mySlides()), SLIDES_WAIT)
+  const mine = await mySlides()
+  const { docs } = await call(() => getDocs(mine), SLIDES_WAIT)
   if (docs.length === 0) return null
   const parts = docs.sort((a, b) => a.id.localeCompare(b.id)).map((d) => d.data())
   return { pdf: joinPdf(parts.map((p) => (p.data as Bytes).toUint8Array())), savedAt: packTime(parts[0]!.updatedAt as Timestamp) }
 }
 
 /** Saved all at once, so two versions are never mixed. */
-function writeSlides(name: string, parts: readonly Uint8Array[]): Promise<void> {
+async function writeSlides(name: string, parts: readonly Uint8Array[]): Promise<void> {
+  const mine = await mySlides()
   const batch = writeBatch(db)
   for (let i = 0; i < MAX_PARTS; i++) {
-    const ref = doc(mySlides(), String(i))
+    const ref = doc(mine, String(i))
     if (parts[i]) batch.set(ref, { name: name.slice(0, 200), data: Bytes.fromUint8Array(parts[i]!), updatedAt: serverTimestamp() })
     else batch.delete(ref)
   }
