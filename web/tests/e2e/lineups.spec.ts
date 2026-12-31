@@ -19,6 +19,11 @@ test('suggests, rotates, saves, and replaces someone who is hurt', async ({ page
   await expect(heading).toContainText('Rotation 2')
   for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next rotation' }).click()
   await expect(heading).toHaveText(first!)
+  // Two quick taps both count, even while the players are still moving.
+  await page.getByRole('button', { name: 'Next rotation' }).evaluate((b: HTMLButtonElement) => { b.click(); b.click() })
+  await expect(heading).toContainText('Rotation 3')
+  await page.getByRole('button', { name: 'Previous rotation' }).evaluate((b: HTMLButtonElement) => { b.click(); b.click() })
+  await expect(heading).toHaveText(first!)
 
   // Another outside, and the change is shown.
   const outside = page.getByRole('button', { name: /^Outside 1: / })

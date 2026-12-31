@@ -50,8 +50,9 @@ export function LineupScreen({ repository }: { repository: PracticeRepository })
   const [open, setOpen] = useState<Open>(null)
   const [note, setNote] = useState<Said>(null)
   const { draft, limited } = state
-  const update = (next: Partial<typeof kept>) => { kept = { ...state, ...next }; setState(kept) }
-  const edit = (patch: Partial<Draft>) => update({ draft: { ...draft, ...patch } })
+  // Changes build on the latest lineup, not the one on screen, so a quick second tap is not lost.
+  const update = (next: Partial<typeof kept>) => { kept = { ...kept, ...next }; setState(kept) }
+  const edit = (patch: Partial<Draft>) => update({ draft: { ...kept.draft, ...patch } })
   const model = useMemo(() => report && buildLineupModel(buildReport(report, filter), new Map(report.availability.map((a) => [a.id, a.status]))), [report, filter])
   const search = useMemo(() => model && searchLineups(model, draft.system, limited), [model, draft.system, limited])
   if (!report || !model || !search) {
@@ -79,7 +80,7 @@ export function LineupScreen({ repository }: { repository: PracticeRepository })
 
   const put = (spot: Spot, id: string | null) => move(() => { edit({ spots: place(spots, spot, id), before: missing.length === 0 ? spots : null }); setOpen(null) })
   const suggest = (goal: Goal) => search.best && move(() => { setNote(null); edit({ spots: search.best![goal], before: missing.length === 0 ? spots : null }) })
-  const turn = (by: number) => move(() => edit({ rotation: (rotation + by + 6) % 6 }))
+  const turn = (by: number) => move(() => edit({ rotation: (kept.draft.rotation + by + 6) % 6 }))
   const start = (l: SavedLineup | null) => move(() => { setNote(null); update({ draft: l ? { id: l.id, name: l.name, system: l.system, spots: l.spots, rotation: 0, before: null } : BLANK }) })
   const attempt = async (run: () => Promise<string>) => {
     try {
