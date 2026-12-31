@@ -3,6 +3,9 @@ import { message, useLoad } from '../app/hooks'
 import { Confirm, Note, Page, type Said } from '../app/ui'
 import type { DexiePracticeRepository } from '../storage/dexieRepository'
 import { formatDate } from '../app/format'
+import { isScoutingKey, type ScoutingData } from '../scouting/sharing'
+import { SET_NAMES_KEY } from '../scouting/setNames'
+import { LINEUPS_KEY } from '../storage/dexieRepository'
 import { useTeam } from './session'
 import { ROLE_LABEL, type Member, type PracticeData, type Role } from './types'
 
@@ -94,6 +97,9 @@ function Recent({ repository, version }: { repository: DexiePracticeRepository; 
         at: timeOf(b.updatedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
         what: b.key === 'roster' ? 'Roster and targets'
           : b.key === 'history' ? 'Excel history'
+            : b.key === LINEUPS_KEY ? 'Lineups'
+            : b.key === SET_NAMES_KEY ? 'Set call names'
+            : isScoutingKey(b.key) ? (b.deleted ? 'Removed an opponent' : `Opponent, ${(b.data as ScoutingData).report.teamName}`)
             : b.deleted ? 'Discarded a practice'
               : `Practice, ${formatDate((b.data as PracticeData).practice.localDate)}`,
       }))
@@ -131,6 +137,7 @@ export function TeamScreen({ repository }: { repository: DexiePracticeRepository
         <h2>Your account</h2>
         <p>{member.email}, {ROLE_LABEL[member.role]}. {EXPLAIN[member.role]}</p>
         {error && <p className="alert" role="alert">{error}</p>}
+        <p><a href="#/slides">My slideshow</a>, which only you can open.</p>
         <button onClick={() => team.signOut().catch((e: unknown) => setError(message(e)))}>Sign out</button>
         <p className="quiet">Signing out removes the team’s data from this device. It stays on the server.</p>
       </section>

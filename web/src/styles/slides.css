@@ -1,0 +1,13 @@
+.slides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.slide-stage {
+  display: block; width: 100%; height: auto; min-height: 12rem; padding: 0; overflow: hidden;
+  background: #0b0b0c; border: 1px solid var(--row-line); border-radius: var(--radius-s);
+}
+.slide-stage canvas { display: block; width: 100%; height: auto; }
+.slide-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.slide-bar span { margin-inline: 0.5rem auto; font-variant-numeric: tabular-nums; }
+.slides:fullscreen { background: #0b0b0c; align-content: center; padding: 0; gap: 0; }
+/* The whole slide and the buttons fit, whatever the shape of the screen. */
+.slides:fullscreen .slide-stage { width: min(100vw, calc((100vh - 4rem) * 16 / 9)); margin-inline: auto; border: 0; border-radius: 0; }
+.slides:fullscreen .slide-bar { height: 4rem; padding-inline: 1rem; }
+.slides:fullscreen .slide-bar span { color: #fff; }

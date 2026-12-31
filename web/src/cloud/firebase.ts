@@ -3,9 +3,10 @@ import {
   browserLocalPersistence, browserPopupRedirectResolver, connectAuthEmulator, getRedirectResult, GoogleAuthProvider,
   indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, signInWithCredential, signInWithRedirect, signOut,
 } from 'firebase/auth'
+import { joinPdf, MAX_PARTS } from '../slides/parts'
 import {
-  collection, connectFirestoreEmulator, deleteDoc, doc, FirestoreError, getDoc, getDocs, getFirestore, orderBy, query,
-  runTransaction, serverTimestamp, setDoc, Timestamp, where, type DocumentData,
+  Bytes, collection, connectFirestoreEmulator, deleteDoc, doc, FirestoreError, getDoc, getDocs, getFirestore, orderBy, query,
+  runTransaction, serverTimestamp, setDoc, Timestamp, where, writeBatch, type DocumentData,
 } from 'firebase/firestore/lite'
 import { FIREBASE_CONFIG } from './config'
 import { AccessDenied, areaOf, Offline, type CloudDoc, type CloudStore, type Member, type Role } from './types'
@@ -27,12 +28,12 @@ const areas = { docs: collection(db, 'teams/lfc/docs'), plans: collection(db, 't
 const SIGNING_IN = 'lfc-signing-in'
 
 /** Turns Firebase errors into ones the app explains, and never waits forever on a weak signal. */
-async function call<T>(run: () => Promise<T>): Promise<T> {
+async function call<T>(run: () => Promise<T>, wait = 25_000): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   let drop: (() => void) | undefined
   const late = new Promise<never>((_, reject) => {
     drop = () => reject(new Offline('No connection to the team server.'))
-    timer = setTimeout(drop, 25_000)
+    timer = setTimeout(drop, wait)
     addEventListener('offline', drop)
   })
   try {
@@ -101,6 +102,30 @@ export function saveMember({ email, name, role }: Member): Promise<void> {
 }
 
 export const removeMember = (email: string): Promise<void> => call(() => deleteDoc(doc(members, email)))
+
+const mySlides = () => collection(db, 'teams/lfc/slides', myEmail(), 'parts')
+/** A few megabytes can take a while on gym Wi-Fi. */
+const SLIDES_WAIT = 120_000
+
+export async function mySlideshow(): Promise<{ pdf: Uint8Array; savedAt: string } | null> {
+  const { docs } = await call(() => getDocs(mySlides()), SLIDES_WAIT)
+  if (docs.length === 0) return null
+  const parts = docs.sort((a, b) => a.id.localeCompare(b.id)).map((d) => d.data())
+  return { pdf: joinPdf(parts.map((p) => (p.data as Bytes).toUint8Array())), savedAt: packTime(parts[0]!.updatedAt as Timestamp) }
+}
+
+/** Saved all at once, so two versions are never mixed. */
+function writeSlides(name: string, parts: readonly Uint8Array[]): Promise<void> {
+  const batch = writeBatch(db)
+  for (let i = 0; i < MAX_PARTS; i++) {
+    const ref = doc(mySlides(), String(i))
+    if (parts[i]) batch.set(ref, { name: name.slice(0, 200), data: Bytes.fromUint8Array(parts[i]!), updatedAt: serverTimestamp() })
+    else batch.delete(ref)
+  }
+  return call(() => batch.commit(), SLIDES_WAIT)
+}
+export const saveSlideshow = (name: string, parts: readonly Uint8Array[]): Promise<void> => writeSlides(name, parts)
+export const removeSlideshow = (): Promise<void> => writeSlides('', [])
 
 // Server times are finer than a millisecond, so they are kept whole and in a form that sorts.
 const packTime = (t: Timestamp): string => `${String(t.seconds).padStart(12, '0')}.${String(t.nanoseconds).padStart(9, '0')}`

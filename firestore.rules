@@ -124,6 +124,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // A personal slideshow, in pieces. Only its owner can open it, not even an admin.
+    match /teams/lfc/slides/{id}/parts/{n} {
+      allow read, delete: if isStaff() && id == email();
+      allow create, update: if isStaff() && id == email()
+        && n.matches('[0-5]')
+        && request.resource.data.keys().hasOnly(['name', 'data', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 200
+        && request.resource.data.data is bytes
+        && request.resource.data.data.size() <= 900000
+        && request.resource.data.updatedAt == request.time;
+    }
+
     match /{path=**} {
       allow read, write: if false;
     }

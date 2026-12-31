@@ -1,4 +1,5 @@
 import { scoutingId } from './sharing'
+import { loadPdfjs } from '../app/pdfjs'
 import type {
   ConferenceRow,
   CourtShot,
@@ -789,13 +790,7 @@ function extractServeBoxMeta(tokens: TextToken[], box: RectBox): ServeBreakdown 
 
 /** Parses an entire VolleyMetrics Full Tactical Report PDF in the browser (or Node in tests). */
 export async function parseVolleyMetricsPdf(buffer: ArrayBuffer, fileName: string): Promise<ScoutingReport> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  // Configure worker cleanly for browser builds (including iPad Safari) while staying compatible with Vite bundling
-  if (typeof window !== 'undefined' && !pdfjs.GlobalWorkerOptions.workerSrc) {
-    const workerMod = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
-    pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default
-  }
-
+  const pdfjs = await loadPdfjs()
   const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, verbosity: 0 })
   const doc = await loadingTask.promise
   if (doc.numPages < 5) {

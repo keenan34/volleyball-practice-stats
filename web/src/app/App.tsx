@@ -14,6 +14,7 @@ import { ReportScreen } from '../reports/ReportScreen'
 import { VIEWS } from '../reports/stats'
 import { RosterScreen } from '../roster/RosterScreen'
 import { ScoutingScreen } from '../scouting/ScoutingScreen'
+import { SlidesScreen } from '../slides/SlidesScreen'
 import type { DexiePracticeRepository } from '../storage/dexieRepository'
 import type { Team } from '../storage/types'
 import { BackupScreen } from './BackupScreen'
@@ -29,6 +30,7 @@ function Screen({ repository, route, team }: { repository: DexiePracticeReposito
     case 'lineups': return <LineupScreen repository={repository} />
     case 'scouting': return <ScoutingScreen repository={repository} />
     case 'team': return <TeamScreen repository={repository} />
+    case 'slides': return <SlidesScreen />
     case 'backup': return <BackupScreen repository={repository} />
     case 'bring': return member && <BringScreen repository={repository} />
     case 'import': return canManage ? <ImportScreen repository={repository} /> : <Page title="Import Excel" narrow><p>Only an admin can import the workbook.</p></Page>
