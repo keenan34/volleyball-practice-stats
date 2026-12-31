@@ -221,17 +221,20 @@ test('the lineup builder fits, full and empty, with large text too', async ({ pa
   await everySize(page, 'lineups, text doubled', [[320, 800], [390, 844], [750, 900]])
 })
 
-test('scouting fits, empty and with a report, with large text too', async ({ page }) => {
+test('scouting fits before a report is imported', async ({ page }) => {
   await page.goto('/#/scouting')
   await expect(page.getByRole('heading', { name: 'Drop a VolleyMetrics' })).toBeVisible()
   await everySize(page, 'scouting, empty')
-  await page.locator('input[type=file]').setInputFiles({ name: 'demo.pdf', mimeType: 'application/pdf', buffer: scoutingPdf() })
-  await expect(page.getByRole('heading', { name: 'Northside College' })).toBeVisible()
-  for (const view of ['1-Page Scout', 'Heat Maps', 'Full Stats']) {
+})
+
+for (const view of ['1-Page Scout', 'Heat Maps', 'Full Stats']) {
+  test(`scouting fits: ${view}, with large text too`, async ({ page }) => {
+    await page.goto('/#/scouting')
+    await page.locator('input[type=file]').setInputFiles({ name: 'demo.pdf', mimeType: 'application/pdf', buffer: scoutingPdf() })
+    await expect(page.getByRole('heading', { name: 'Northside College' })).toBeVisible()
     await page.getByRole('button', { name: view, exact: true }).click()
     await everySize(page, `scouting, ${view}`)
-  }
-  await page.getByRole('button', { name: 'Heat Maps', exact: true }).click()
-  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
-  await everySize(page, 'scouting, text doubled', [[320, 800], [390, 844], [750, 900]])
-})
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+    await everySize(page, `scouting, ${view}, text doubled`, [[320, 800], [390, 844], [750, 900]])
+  })
+}
