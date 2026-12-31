@@ -38,7 +38,7 @@ export const Note = ({ note, error }: { note?: Said; error?: string | null }) =>
 }
 
 /** A dialog on a computer, nearly the whole screen on a phone. Closing it returns focus to whatever opened it. */
-export function Sheet({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, wide, full, onClose, children }: { title: string; wide?: boolean; full?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const opener = document.activeElement
@@ -46,7 +46,7 @@ export function Sheet({ title, wide, onClose, children }: { title: string; wide?
     return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true }) }
   }, [])
   return (
-    <dialog ref={ref} className={wide ? 'wide' : ''} aria-label={title}
+    <dialog ref={ref} className={full ? 'full' : wide ? 'wide' : ''} aria-label={title}
       onCancel={(e) => { e.preventDefault(); onClose() }}
       onClick={(e) => { if (e.target === ref.current) onClose() }}>
       <div className="dialog-head"><h2>{title}</h2><button className="bare square" aria-label="Close" onClick={onClose}><Icon name="close" size={20} /></button></div>

@@ -163,7 +163,7 @@ export function StaffReceiveSheet({
     })
 
   return (
-    <Sheet title="Staff Receive Stats (0–3 scale)" wide onClose={onClose}>
+    <Sheet title="Staff Receive Stats (0–3 scale)" full onClose={onClose}>
       <div className="stack">
         <p className="quiet">
           Enter opponent serve-receive counts graded on our 0–3 scale. These appear alongside VolleyMetrics in the scout report

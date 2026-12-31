@@ -306,8 +306,12 @@ th[aria-sort] .scout-sort { color: var(--ink); }
 
 /* Staff 0-3 Receive Sheet */
 .scout-staff-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.scout-staff-table th,
+.scout-staff-table td { padding: 0.35rem 0.5rem; }
+.scout-staff-table th:first-child,
+.scout-staff-table td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 11rem; }
 .scout-staff-table input[type="number"] {
-  width: 3.4rem; min-height: 36px; padding: 0.25rem 0.35rem; text-align: center;
+  width: 3.6rem; min-height: 36px; padding: 0.25rem 0.35rem; text-align: center;
   border: 1px solid var(--control); border-radius: var(--radius-s); font: inherit;
 }
 .scout-staff-table tr.staff-split-end td { border-bottom-width: 2px; }
