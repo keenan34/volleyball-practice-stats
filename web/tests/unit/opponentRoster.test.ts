@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
-import { buildHighlights, defaultCoachNotes } from '../../src/scouting/insights'
-import { compareRoster, parseOpponentRoster, sameName } from '../../src/scouting/opponentRoster'
+import { buildHighlights, defaultCoachNotes, refreshNotes } from '../../src/scouting/insights'
+import { compareRoster, newFor, onRoster, parseOpponentRoster, sameName } from '../../src/scouting/opponentRoster'
 import { DexiePracticeRepository } from '../../src/storage/dexieRepository'
 import { syntheticReport } from '../fixtures/scoutingReport'
 
@@ -47,6 +47,33 @@ describe('comparing it with the report', () => {
     const twins = [{ ...a!, id: 'x', jersey: '8' }, { ...a!, id: 'y', jersey: '10' }]
     const c = compareRoster(twins, { players: [now('10', 'Kim Alpha')] })
     expect([c.back[0]!.player.id, c.gone[0]!.id]).toEqual(['y', 'x'])
+  })
+  it('finds the player on a shot chart, even when someone with that last name left', () => {
+    const [a] = syntheticReport().players
+    const twins = [{ ...a!, id: 'x', jersey: '8' }, { ...a!, id: 'y', jersey: '10' }]
+    const c = compareRoster(twins, { players: [now('10', 'Kim Alpha')] })
+    expect(onRoster('Kim Alpha', c)).toEqual({ now: now('10', 'Kim Alpha'), gone: false })
+    expect(onRoster('Lee Alpha', c)).toEqual({ now: null, gone: true })
+    expect(onRoster('Lee Zulu', c)).toEqual({ now: null, gone: false })
+  })
+  it('lists new players under the job they would do', () => {
+    const at = (position: string) => ({ ...ONE, name: position || 'none', position })
+    const all = ['OH', 'OPP', 'MB', 'S', 'L/DS', 'OH/RS', 'S/OPP', ''].map(at)
+    expect(newFor('pass', all).map((p) => p.position)).toEqual(['OH', 'L/DS', 'OH/RS', ''])
+    expect(newFor('hit', all).map((p) => p.position)).toEqual(['OH', 'OPP', 'MB', 'OH/RS', 'S/OPP', ''])
+  })
+  it('uses the number a player wears now, and still updates notes saved with the old one', async () => {
+    const repo = new DexiePracticeRepository(`numbers-${crypto.randomUUID()}`)
+    const report = syntheticReport()
+    await repo.saveScoutingReport({ ...report, notes: defaultCoachNotes(report) })
+    const roster = (jersey: string) => ({ season: '2027', players: [now(jersey, 'Kim Alpha'), now('4', 'Test Bravo')] })
+    await repo.saveOpponentRoster(report.id, roster('77'))
+    const saved = (await repo.listScoutingReports())[0]!
+    expect(saved.notes.join()).toContain('#77 Alpha')
+    expect(saved.notes.join()).not.toContain('#10 Alpha')
+    // As it was saved before numbers followed the roster.
+    const old = buildHighlights(saved, 'report').map((h) => `${h.title} — ${h.detail}`)
+    expect(refreshNotes({ ...saved, notes: old }, saved).join()).not.toContain('#10 Alpha')
   })
   it('drops players who left from the game plan, but keeps what coaches wrote', async () => {
     const repo = new DexiePracticeRepository(`roster-${crypto.randomUUID()}`)

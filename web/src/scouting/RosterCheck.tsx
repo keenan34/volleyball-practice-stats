@@ -3,11 +3,11 @@ import { message } from '../app/hooks'
 import { Icon } from '../app/Icon'
 import { Sheet } from '../app/ui'
 import { fmtEff, fmtPct } from './insights'
-import { compareRoster, parseOpponentRoster, type RosterChange } from './opponentRoster'
+import { compareRoster, parseOpponentRoster, rosterDetails, type RosterChange } from './opponentRoster'
 import type { OpponentPlayer, OpponentRoster, ScoutedPlayer, ScoutingReport } from './types'
 
 const college = (r: ScoutingReport) => r.teamName.replace(/\s*Men[’']s$/i, '')
-const details = (p: OpponentPlayer) => [p.position, p.height, p.year].filter(Boolean).join(' · ') || 'No details listed'
+const details = (p: OpponentPlayer) => rosterDetails(p) || 'No details listed'
 
 /** The one number that says how much they will be missed. */
 function role(p: ScoutedPlayer): string {
