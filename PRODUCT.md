@@ -42,6 +42,7 @@ Results are judged by this coaching staff's own grades and targets, and every ra
 - **Small samples in lineups:** a player's number moves toward the team average until they have enough reps, so nobody is suggested on a few lucky swings.
 - **Who can play:** Out, Limited or no mark. Never store a reason or any medical detail.
 - **Lineup assumptions to confirm with the coach:** the two outsides and the libero receive every serve; the libero replaces the back-row middle and does not serve; float and topspin count equally.
+- **My slideshow:** a staff member can keep one PDF on the website that only they can open, not even an admin. It is linked from the Admin or Account page and needs internet.
 - **Scouting:** reads an opponent's VolleyMetrics Full Tactical PDF on the device and shows a game plan, heat maps and full stats. The results and bench notes are shared with all staff; the PDF itself is never uploaded. Any coach can add or update a college, and only an admin can remove one. Without signing in, reports stay on that device. They are not in backup files. Zones are numbered as our players stand. Coaches can rename set calls to the team's own words, once for every college. Block touches are left off the maps, because the report only guesses where they would have landed.
 - Works offline. Reps save on the device first, then sync.
 - Scoring rules, saved data, sign-in and access rules must survive any design change.

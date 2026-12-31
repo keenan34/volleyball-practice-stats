@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { deleteDoc, doc, getDoc, getDocs, collection, serverTimestamp, setDoc, setLogLevel } from 'firebase/firestore'
+import { Bytes, deleteDoc, doc, getDoc, getDocs, collection, serverTimestamp, setDoc, setLogLevel } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 
 let env: RulesTestEnvironment
@@ -172,6 +172,31 @@ describe('set call names', () => {
     await assertFails(rename(COACH))
     await assertFails(rename(COACH, { version: 3 }))
     await assertFails(deleteDoc(doc(as(ADMIN), NAMES, 'setnames')))
+  })
+})
+
+describe('personal slideshow', () => {
+  const part = (email: string, owner: string, over: object = {}, n = '0') =>
+    setDoc(doc(as(email), 'teams/lfc/slides', owner, 'parts', n), { name: 'a.pdf', data: Bytes.fromUint8Array(new Uint8Array(3)), updatedAt: serverTimestamp(), ...over })
+  const read = (email: string, owner: string) => getDocs(collection(as(email), 'teams/lfc/slides', owner, 'parts'))
+  it('belongs to one person, and even an admin cannot open it', async () => {
+    await assertSucceeds(part(COACH, COACH))
+    await assertSucceeds(read(COACH, COACH))
+    await assertFails(read(ADMIN, COACH))
+    await assertFails(getDoc(doc(as(ADMIN), 'teams/lfc/slides', COACH, 'parts', '0')))
+    await assertFails(part(ADMIN, COACH))
+    await assertFails(deleteDoc(doc(as(ADMIN), 'teams/lfc/slides', COACH, 'parts', '0')))
+    await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'teams/lfc/slides', COACH, 'parts')))
+    await assertSucceeds(deleteDoc(doc(as(COACH), 'teams/lfc/slides', COACH, 'parts', '0')))
+  })
+  it('refuses people outside the staff and malformed pieces', async () => {
+    await assertFails(part(OTHER, OTHER))
+    await assertFails(read(OTHER, OTHER))
+    await assertFails(part(COACH, COACH, {}, '6'))
+    await assertFails(part(COACH, COACH, { data: 'text' }))
+    await assertFails(part(COACH, COACH, { extra: 1 }))
+    await assertFails(part(COACH, COACH, { data: Bytes.fromUint8Array(new Uint8Array(900_001)) }))
+    await assertSucceeds(part(COACH, COACH, { data: Bytes.fromUint8Array(new Uint8Array(900_000)) }))
   })
 })
 
