@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { buildHistory, duplicates, matchJersey, matchName, misfits, readPassing, sum } from '../../src/importing/passing'
+import { addSince } from '../../src/importing/since'
 import { readWorkbook } from '../../src/importing/xlsx'
 import { buildSessions, filterSessions, readFilter, scoreSessions } from '../../src/reports/passing'
 import { parseRoster } from '../../src/roster/parseRoster'
@@ -85,6 +86,55 @@ describe('matching and combining', () => {
       stats: h.stats.map((s, i) => ({ ...s, id: `s${i}`, batchId: 'b' })),
     }, PLAYERS)
     expect(sessions.map((s) => s.localDate)).toEqual(['2026-10-06', '2026-10-20'])
+  })
+})
+
+describe('importing a newer workbook for one date', () => {
+  const FULL = { names: { Avery: 'a', Jo: 'j', 'Jo P': 'j' }, jerseys: MATCH.jerseys }
+  const build = (other = OTHER, current = CURRENT) => buildHistory(read(current, OLD, other), FULL, 'x', true)
+  const stored = (h: ReturnType<typeof buildHistory>) => {
+    const tag = <T,>(list: T[]) => list.map((s, i) => ({ ...s, id: String(i), batchId: 'b' }))
+    return { batch: { id: 'b', fileName: 'x', importedAt: '' }, reps: tag(h.reps), counts: tag(h.counts), stats: tag(h.stats) }
+  }
+  // Avery had 4 more in-system attacks and 5 more serves. Nobody passed.
+  const NEWER = {
+    ...OTHER,
+    'Attacking Stats': { ...OTHER['Attacking Stats']!, C4: 8, E4: 18, K4: 7, M4: 12 },
+    'Serve Stats': { ...OTHER['Serve Stats']!, C3: 3, E3: 15 },
+  }
+  const DAY = '2026-12-30'
+  const on = (h: ReturnType<typeof buildHistory>, date: string) => h.stats.filter((s) => s.localDate === date).map((s) => [s.playerId, s.kind, s.context, s.good, s.bad, s.total])
+  const added = [['a', 'attack', 'in', 2, 0, 4], ['a', 'serve', null, 1, 0, 5]]
+
+  it('dates only the attacks and serves that are new, and no passing', () => {
+    const { history, unsplit } = addSince(build(NEWER), stored(build()), DAY)
+    expect(unsplit).toEqual([])
+    expect(on(history, DAY)).toEqual(added)
+    expect([...history.reps, ...history.counts].filter((r) => r.localDate === DAY)).toEqual([])
+    expect(size(history)).toEqual(size(build()))
+    const total = (h: typeof history) => h.stats.reduce((n, s) => n + s.total, 0)
+    expect(total(history)).toBe(total(build(NEWER)))
+    const day = buildSessions([], stored(history), PLAYERS).find((s) => s.localDate === DAY)
+    expect(day).toMatchObject({ id: `excel-${DAY}`, passers: new Map() })
+  })
+  it('dates new passing only', () => {
+    const { history } = addSince(build(OTHER, { ...CURRENT, C3: 5, H3: 8 }), stored(build()), DAY)
+    expect(history.counts.filter((c) => c.localDate === DAY)).toMatchObject([{ playerId: 'a', serveType: 'float', n0: 0, n1: 0, n2: 0, n3: 2 }])
+    expect(on(history, DAY)).toEqual([])
+  })
+  it('can be repeated, and later imports keep earlier dates', () => {
+    const first = addSince(build(NEWER), stored(build()), DAY).history
+    expect(on(addSince(build(NEWER), stored(first), DAY).history, DAY)).toEqual(added)
+    expect(on(addSince(build(NEWER), stored(first), null).history, DAY)).toEqual(added)
+    const later = addSince(build(NEWER), stored(first), '2027-01-05').history
+    expect(on(later, DAY)).toEqual(added)
+    expect(on(later, '2027-01-05')).toEqual([])
+  })
+  it('keeps a lowered total whole and undated', () => {
+    const { history, unsplit } = addSince(build(), stored(build(NEWER)), DAY)
+    expect(unsplit).toEqual(['a'])
+    expect(on(history, DAY)).toEqual([])
+    expect(history.stats.reduce((n, s) => n + s.total, 0)).toBe(build().stats.reduce((n, s) => n + s.total, 0))
   })
 })
 

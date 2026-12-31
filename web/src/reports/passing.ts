@@ -66,7 +66,7 @@ export function buildSessions(
   }
   if (history) {
     const byDate = new Map<string | null, Session>()
-    const put = (localDate: string | null, playerId: string, serve: ServeType, counts: GradeCounts) => {
+    const day = (localDate: string | null): Session => {
       let s = byDate.get(localDate)
       if (!s) {
         s = {
@@ -75,12 +75,18 @@ export function buildSessions(
         }
         byDate.set(localDate, s)
       }
+      return s
+    }
+    const put = (localDate: string | null, playerId: string, serve: ServeType, counts: GradeCounts) => {
+      const s = day(localDate)
       s.passers.set(playerId, current.get(playerId) ?? { label: 'Unknown passer', jersey: '' })
       const k = countKey(playerId, serve)
       s.counts.set(k, add(s.counts.get(k) ?? zero(), counts))
     }
     for (const r of history.reps) put(r.localDate, r.playerId, r.serveType, { ...zero(), [`n${r.grade}`]: 1 })
     for (const c of history.counts) put(c.localDate ?? null, c.playerId, c.serveType, { n0: c.n0, n1: c.n1, n2: c.n2, n3: c.n3 })
+    // A day may have attacking or serving and no passing. It is still a practice.
+    for (const s of history.stats) if (s.localDate) day(s.localDate)
     sessions.push(...byDate.values())
   }
   // Undated reps come first because they cannot be placed on the calendar.

@@ -133,8 +133,9 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
   }
 
   const { chosen, sessions, drafts, settings } = report
-  const dated = chosen.filter((s) => s.localDate !== null).length
-  const undated = chosen.length > dated
+  const passed = chosen.filter((s) => s.passers.size > 0)
+  const dated = passed.filter((s) => s.localDate !== null).length
+  const undated = passed.length > dated
   const reps = view === 'passing' && filter.serveType ? inView.reduce((n, p) => n + p.passing![filter.serveType!].reps, 0) : teamReps(chosen)
   const missingTotals = !model.hasTotals && report.history !== null && report.history.stats.length > 0
   const empty = view === 'players' ? model.roster.length === 0 : inView.length === 0
@@ -169,7 +170,7 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
           <p>
             {view === 'players' ? (canManage ? 'Add your roster and everyone appears here.' : 'An admin can add the roster.')
               : view === 'passing' ? (sessions.length > 0 ? 'No finished practice matches this range.' : 'Finish a practice and its reps appear here.')
-                : missingTotals ? 'These totals come from Excel without dates, so they show for all practices only.'
+                : missingTotals ? 'None were recorded in this range. Excel totals without dates show for all practices only.'
                   : 'These totals come from the Excel workbook. An admin can add them with Import Excel.'}
           </p>
           {view === 'players' && canManage ? <a className="button primary" href="#/roster">Add players</a>
@@ -226,12 +227,12 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
               <button className="link" onClick={openGuide}>Scoring guide</button>
               <p className="quiet" data-testid="scope">
                 {view === 'players' || view === 'passing'
-                  ? <>{repCount(reps)}{chosen.length > 0 && <> from {[dated > 0 && count(dated, 'practice'), undated && 'undated Excel totals'].filter(Boolean).join(' and ')}</>}.</>
-                  : 'Totals from the Excel workbook, which have no dates.'}
+                  ? <>{repCount(reps)}{passed.length > 0 && <> from {[dated > 0 && count(dated, 'practice'), undated && 'undated Excel totals'].filter(Boolean).join(' and ')}</>}.</>
+                  : 'Totals from the Excel workbook.'}
                 {view !== 'short-court' && ` Ranks need ${settings.minReps} reps.`}
                 {(view === 'players' || view === 'passing') && drafts > 0 && ` ${count(drafts, 'unfinished practice')} not included.`}
                 {(view === 'players' || view === 'passing') && !range.all && sessions.some((s) => s.localDate === null) && filter.sessionId === null && ' Excel reps without a date are left out of this range.'}
-                {view === 'players' && missingTotals && ' Attack, serve and short court have no dates, so they show for all practices only.'}
+                {view === 'players' && missingTotals && ' Attack, serve and short court totals without dates show for all practices only.'}
               </p>
             </div>
           </section>

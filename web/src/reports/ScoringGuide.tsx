@@ -36,7 +36,7 @@ export function ScoringGuide({ repository, onClose }: { repository: PracticeRepo
         <p><b>Needs work</b> puts the players with the most red results first and names those skills. If two players have the same number, the one further behind their teammates comes first.</p>
         <h3>How the others are counted</h3>
         <p>Attack efficiency is kills minus errors, divided by attempts. Serve efficiency is aces minus errors, divided by serves. Short court is wins and losses, ranked by the share won.</p>
-        <p>These come from Excel without dates, so they show for all practices only.</p>
+        <p>These come from Excel. Totals imported without a date show for all practices only.</p>
         <h3>Skill profile</h3>
         <p>Each corner shows where a player falls among ranked teammates, from 0 in the middle to 100 at the edge. It counts everyone below them, plus half of anyone tied. The dashed line is the team average on the same scale.</p>
       </div>

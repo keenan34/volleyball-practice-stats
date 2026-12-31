@@ -7,8 +7,9 @@ import type { PracticeRepository } from '../storage/types'
 import { buildBoard, ordinal, SKILLS } from './board'
 import { sessionName, useRange } from './Filters'
 import { GradeBar } from './GradeBar'
-import { isAllPractices, scoreSessions, standing, writeFilter } from './passing'
+import { scoreSessions, standing, writeFilter } from './passing'
 import { PlayerStats } from './PlayerStats'
+import { filterHistoryStats } from './reportModel'
 import { StandingTag } from './StandingTag'
 import { useReport } from './useReport'
 import { about } from '../roster/details'
@@ -33,7 +34,7 @@ export function PlayerScreen({
   const player = players.find((p) => p.id === playerId)
   const label = row?.label ?? player?.displayName ?? 'Unknown passer'
   const serves = SERVE_TYPES.filter((s) => !filter.serveType || s === filter.serveType)
-  const boards = SKILLS.map(({ skill, label: name }) => ({ skill, name, board: buildBoard(skill, isAllPractices(filter) ? report : { ...report, history: null }) }))
+  const boards = SKILLS.map(({ skill, label: name }) => ({ skill, name, board: buildBoard(skill, { ...report, history: filterHistoryStats(report.history, chosen, filter) }) }))
     .flatMap((b) => { const me = b.board.entries.find((e) => e.playerId === playerId); return me ? [{ ...b, me }] : [] })
   const own = chosen.filter((s) => s.passers.has(playerId)).reverse()
 
@@ -129,7 +130,7 @@ export function PlayerScreen({
             </section>
           </>
         )}
-        <PlayerStats repository={repository} playerId={playerId} />
+        <PlayerStats repository={repository} playerId={playerId} query={query} />
         <p className="quiet">Removed reps and unfinished practices are not counted.</p>
     </Page>
   )

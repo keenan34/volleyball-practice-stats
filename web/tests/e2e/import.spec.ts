@@ -76,6 +76,25 @@ test('pastes a roster, imports the workbook once, and reports it', async ({ page
   await page.getByRole('link', { name: 'Short court' }).click()
   await expect(page.locator('.rankings tbody tr').first()).toContainText('Avery Stone')
   await expect(page.locator('.rankings tbody tr').first()).toContainText('75%')
+
+  // A newer workbook with more attacks only. The new date gets those, and no passing.
+  await page.goto('/#/import')
+  await page.locator('input[type=file]').setInputFiles({ ...file, buffer: Buffer.from(workbook(CURRENT, OLD, {
+    ...OTHER, 'Attacking Stats': { ...OTHER['Attacking Stats']!, C4: 8, E4: 18, K4: 7, M4: 12 },
+  })) })
+  for (const name of ['Jo', 'Jo P']) await page.getByRole('combobox', { name, exact: true }).selectOption({ label: '7 Jordan Pike' })
+  await page.getByLabel('Date for undated stats & reps (optional)').fill('2026-12-30')
+  await expect(page.getByTestId('added')).toHaveText('This date will have 4 attacks. Everything imported before stays where it was.')
+  await save.click()
+  await expect(page.getByRole('status')).toContainText('Imported')
+  await page.goto('/#/practices')
+  const day = page.locator('a.practice', { hasText: 'Dec 30' })
+  await expect(day).toContainText('4 attacks')
+  await expect(day).not.toContainText('0 reps')
+  await day.click()
+  await expect(page.locator('tbody tr', { hasText: 'Avery Stone' })).toContainText('.500')
+  await page.getByRole('link', { name: 'Passing', exact: true }).click()
+  await expect(page.getByTestId('empty')).toBeVisible()
   expect(outside).toEqual([])
 })
 

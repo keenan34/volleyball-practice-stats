@@ -17,7 +17,7 @@ function Spark({ values }: { values: number[] }) {
 export function TeamStrip({ model, onOpen }: { model: ReportModel; onOpen: (skill: Skill | 'reps') => void }) {
   const reps = teamReps(model.sessions)
   const items: { id: Skill | 'reps'; long: string; short: string; value: string; trend: number[] }[] = []
-  if (reps > 0) items.push({ id: 'reps', long: 'Passing reps', short: 'Passing reps', value: reps.toLocaleString('en-US'), trend: model.sessions.filter((s) => s.localDate).map((s) => teamReps([s])) })
+  if (reps > 0) items.push({ id: 'reps', long: 'Passing reps', short: 'Passing reps', value: reps.toLocaleString('en-US'), trend: model.sessions.filter((s) => s.localDate).map((s) => teamReps([s])).filter((n) => n > 0) })
   const add = (id: Skill, long: string, short: string) => {
     const b = model.boards[id]
     if (b.average !== null) items.push({ id, long, short, value: b.averageText, trend: id === 'topspin' || id === 'float' ? trend(model.sessions, id).map((t) => t.value) : [] })

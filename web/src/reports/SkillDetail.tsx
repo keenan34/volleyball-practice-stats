@@ -88,7 +88,7 @@ export function SkillDetail({ skill, player: p, model, settings, onClose, onProf
               <table className="breakdown"><thead><tr><th scope="col">Situation</th><th scope="col">Efficiency</th><th scope="col">Kills</th><th scope="col">Errors</th><th scope="col">Attempts</th></tr></thead>
                 <tbody>{CONTEXTS.filter((c) => row.by[c.context].total > 0).map(({ context, label: name }) => { const t = row.by[context]; return <tr key={context}><th scope="row">{name}</th><td><b>{formatEfficiency(efficiency(t))}</b></td><td>{t.good}</td><td>{t.bad}</td><td>{t.total}</td></tr> })}</tbody></table></>
           )}
-          <p className="quiet">From the Excel workbook, which has totals without dates.</p>
+          <p className="quiet">From the Excel workbook.</p>
         </>
       )}
       {onProfile && <button onClick={onProfile}>Open {p?.name}’s profile</button>}

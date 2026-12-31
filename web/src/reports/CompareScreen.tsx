@@ -55,7 +55,7 @@ export function Comparison({ model, a: askedA, b: askedB, onChange }: {
         {duels.map((d) => <li key={d.skill}>{side(a, d.a, 'a', d)}<h3>{skillInfo(d.skill).label}</h3>{side(b, d.b, 'b', d)}</li>)}
       </ul>
       {complete(one, two) && <><Radar main={one} other={two} /><Key main={a.name} other={b.name} /></>}
-      <p className="quiet">A full bar matches the best on the team, and the shortest matches the lowest. Nobody leads until both have enough reps.{!model.hasTotals && ' Attack, serve and short court have no dates, so they are left out of this range.'}</p>
+      <p className="quiet">A full bar matches the best on the team, and the shortest matches the lowest. Nobody leads until both have enough reps.{!model.hasTotals && ' Attack, serve and short court have nothing dated in this range, so they are left out.'}</p>
     </div>
   )
 }

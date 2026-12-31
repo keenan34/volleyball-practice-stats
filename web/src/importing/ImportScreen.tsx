@@ -5,6 +5,7 @@ import type { Player, PracticeRepository, StatKind } from '../storage/types'
 import {
   buildHistory, duplicates, matchJersey, matchName, misfits, readPassing, sum, type Matches, type PassingWorkbook,
 } from './passing'
+import { addSince } from './since'
 import { readWorkbook } from './xlsx'
 
 interface Opened {
@@ -20,6 +21,15 @@ function statText(stats: { kind: StatKind; total: number }[]): string {
   const sumOf = (kind: StatKind) => stats.filter((s) => s.kind === kind).reduce((n, s) => n + s.total, 0).toLocaleString('en-US')
   const players = stats.filter((s) => s.kind === 'short-court').length
   return `Also ${sumOf('attack')} attacks, ${sumOf('serve')} serves and short court records for ${players} players.`
+}
+
+/** What one date gains, leaving out anything with nothing new. */
+function addedText({ passing, stats }: { passing: number; stats: { kind: StatKind; total: number }[] }): string {
+  const sumOf = (kind: StatKind) => stats.filter((s) => s.kind === kind).reduce((n, s) => n + s.total, 0)
+  const parts = ([[passing, 'passing reps'], [sumOf('attack'), 'attacks'], [sumOf('serve'), 'serves'], [sumOf('short-court'), 'short court results']] as const)
+    .flatMap(([n, name]) => (n > 0 ? [`${n.toLocaleString('en-US')} ${name}`] : []))
+  return parts.length ? `This date will have ${parts.join(', ')}. Everything imported before stays where it was.`
+    : 'Nothing in this workbook is new since the last import, so this date will have nothing.'
 }
 
 function MatchList({
@@ -82,8 +92,13 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
     const bad = misfits(book, matches)
     const included = !separate && bad.length === 0
     const assignDate = /^\d{4}-\d{2}-\d{2}$/.test(undatedDate) ? undatedDate : null
-    return { bad, included, history: buildHistory(book, matches, fileName, included, assignDate) }
-  }, [opened, separate, undatedDate])
+    const before = data?.history
+    if (!before) return { bad, included, history: buildHistory(book, matches, fileName, included, assignDate), unsplit: [], added: null }
+    const { history, unsplit } = addSince(buildHistory(book, matches, fileName, included), before, assignDate)
+    const on = <T extends { localDate?: string | null }>(list: T[]) => list.filter((r) => r.localDate === assignDate)
+    const added = assignDate ? { passing: total({ reps: on(history.reps), counts: on(history.counts) }), stats: on(history.stats) } : null
+    return { bad, included, history, unsplit, added }
+  }, [opened, separate, undatedDate, data])
 
   const save = async () => {
     if (!plan?.history) return
@@ -117,7 +132,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
             <h2>Already imported</h2>
             <p>
               <strong>{total(data.history).toLocaleString('en-US')} reps</strong> from {data.history.batch.fileName}. Importing again
-              replaces them, so nothing is counted twice.
+              updates the totals, so nothing is counted twice, and keeps dates you gave earlier imports.
             </p>
             {data.history.stats.length > 0 && <p>{statText(data.history.stats)}</p>}
             <button onClick={() => setRemoving(true)}>Remove Excel history</button>
@@ -178,6 +193,14 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
                               Date for undated stats &amp; reps (optional)
                               <input type="date" value={undatedDate} onChange={(e) => setUndatedDate(e.target.value)} />
                             </label>
+                          )}
+                          {data?.history && !plan.added && <p className="quiet">With a date, only what is new since the last import goes on it.</p>}
+                          {plan.added && <p data-testid="added">{addedText(plan.added)}</p>}
+                          {plan.unsplit!.length > 0 && (
+                            <p className="alert" role="alert">
+                              Some totals are lower than the last import for {plan.unsplit!.map((id) => players.find((p) => p.id === id)?.displayName ?? 'Unknown player').join(', ')}.
+                              Those are saved as season totals without a date.
+                            </p>
                           )}
                         </>
                       )
