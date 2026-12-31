@@ -170,12 +170,17 @@
 .scout-roster-group.back ul { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
 .scout-roster-group li { display: grid; padding-block: 0.35rem; border-bottom: 1px solid var(--row-line); font-size: 0.88rem; min-width: 0; overflow-wrap: anywhere; }
 .scout-roster-group li span { color: var(--secondary); font-size: 0.82rem; }
+.scout-new { display: grid; gap: 0.25rem; font-size: 0.85rem; }
+.scout-new b { color: var(--strong-text); }
+.scout-new ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0; list-style: none; }
+.scout-new li { min-width: 0; overflow-wrap: anywhere; }
+.scout-new small { margin-left: 0.4rem; color: var(--secondary); font-size: 0.8rem; }
 .scout-table .player-now { display: block; color: var(--secondary); font-size: 0.76rem; }
 @media (max-width: 900px) { .scout-roster { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .scout-roster-group.back { grid-column: 1 / -1; } }
 @media (max-width: 480px) { .scout-roster { grid-template-columns: minmax(0, 1fr); } }
 @media print {
   /* Everything a coach needs, on two sheets. */
-  .page:has(.scout-wrap) > .titlebar, .scout-roster ~ p, .scout-table .player-now { display: none; }
+  .page:has(.scout-wrap) > .titlebar, .scout-roster ~ p, .scout-table .player-now, .scout-new { display: none; }
   html:has(.scout-wrap) { font-size: 12.5px; }
   .scout-table th, .scout-table td { padding: 0.3rem 0.35rem !important; }
   .scout-notes-list li { padding-block: 0.15rem !important; }

@@ -85,3 +85,19 @@ export function compareRoster(players: readonly ScoutedPlayer[], roster: Pick<Op
     fresh: left,
   }
 }
+
+/** Height, year and so on, in one line. */
+export const rosterDetails = (p: OpponentPlayer): string => [p.position, p.height, p.year].filter(Boolean).join(' · ')
+
+/** New players who would pass, or who would hit. A player with no listed position could do either. */
+export const newFor = (job: 'pass' | 'hit', fresh: readonly OpponentPlayer[]): OpponentPlayer[] =>
+  fresh.filter((p) => !p.position || p.position.split('/').some((x) => (job === 'pass' ? /^(OH?|L|LIB|DS|UTL?)$/ : /^(?!(S|L|LIB|DS)$)/).test(x)))
+
+/** Finds a player from the shot charts, which use full names, on the current roster. */
+export function onRoster(name: string, change: RosterChange): { now: OpponentPlayer | null; gone: boolean } {
+  const back = change.back.find((b) => sameName(name, b.now.name))
+  if (back) return { now: back.now, gone: false }
+  // Two players can share a last name, and only one of them may have left.
+  if (change.gone.some((p) => sameName(p.name, name))) return { now: null, gone: true }
+  return { now: change.back.find((b) => sameName(b.player.name, name))?.now ?? null, gone: false }
+}

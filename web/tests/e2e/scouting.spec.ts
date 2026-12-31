@@ -92,8 +92,18 @@ test('a pasted roster shows who is gone, new and back', async ({ page }) => {
   await expect(section.locator('.back')).toContainText(`#14 Test BravoOH · 6'2" · Jr. · was #4`)
   // The plan no longer says to serve someone who left.
   await expect(page.getByRole('heading', { name: 'Serve #10 Alpha' })).toHaveCount(0)
+  // The new middle would hit, but not pass.
+  await expect(page.locator('.scout-new')).toHaveText([`New, no numbers yet#9 Kim FoxtrotMB · 6'7" · Fr.`])
   await page.reload()
   await page.getByRole('button', { name: 'Full Stats', exact: true }).click()
-  await expect(page.getByRole('row', { name: /Alpha/ })).toContainText('Gone')
-  await expect(page.getByRole('row', { name: /Bravo/ })).toContainText(`6'2"Jr.`)
+  // Back first, then new, then gone.
+  const rows = page.locator('.scout-table').first().locator('tbody tr')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0)).toContainText(`#14 Test Bravo6'2"Jr.`)
+  await expect(rows.nth(1)).toContainText(`#9 Kim FoxtrotNew6'7"Fr.MB—`)
+  await expect(rows.nth(2)).toContainText('#10 AlphaGone')
+  await page.getByRole('button', { name: 'Heat Maps', exact: true }).click()
+  const hitter = page.locator('.scout-select', { hasText: 'Hitter' }).locator('select')
+  await expect(hitter.locator('optgroup[label^=New] option')).toHaveText([`Kim Foxtrot · MB · 6'7" · Fr.`])
+  await expect(hitter.locator('optgroup[label^=New] option')).toBeDisabled()
 })

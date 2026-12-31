@@ -81,10 +81,17 @@ export const fmtPct = (v: number | null, decimals = 0): string =>
 export const fmtIdx = (v: number | null): string =>
   v === null ? '—' : v.toFixed(2)
 
-/** Generates concise, evidence-backed scouting highlights from a VolleyMetrics report. Players who left are not in them. */
-export function buildHighlights(full: ScoutingReport): ScoutHighlight[] {
-  const gone = full.roster ? compareRoster(full.players, full.roster).gone : []
-  const report = { ...full, players: full.players.filter((p) => !gone.includes(p)) }
+/** Generates concise, evidence-backed scouting highlights from a VolleyMetrics report. Players who left are not in them, and the rest have the number they wear now. */
+export function buildHighlights(full: ScoutingReport, numbers: 'now' | 'report' = 'now'): ScoutHighlight[] {
+  const change = full.roster && compareRoster(full.players, full.roster)
+  const report = {
+    ...full,
+    players: full.players.flatMap((p) => {
+      if (!change) return [p]
+      const now = change.back.find((b) => b.player === p)?.now
+      return now ? [numbers === 'now' ? { ...p, jersey: now.jersey } : p] : []
+    }),
+  }
   const out: ScoutHighlight[] = []
 
   // 1. Weakest & strongest rotation
@@ -207,7 +214,8 @@ export function defaultCoachNotes(report: ScoutingReport): string[] {
 export function refreshNotes(before: ScoutingReport, after: ScoutingReport): string[] {
   const text = (h: ScoutHighlight) => `${h.title} — ${h.detail}`
   const saved = (note: string) => note.trim().slice(0, NOTE_LENGTH)
-  const old = new Map(buildHighlights(before).map((h) => [saved(text(h)), h.tag]))
+  // Notes saved before numbers followed the roster still have the report's numbers.
+  const old = new Map([...buildHighlights(before, 'report'), ...buildHighlights(before)].map((h) => [saved(text(h)), h.tag]))
   const next = new Map(buildHighlights(after).map((h) => [h.tag, text(h)]))
   return before.notes.flatMap((note) => {
     const tag = old.get(saved(note))
