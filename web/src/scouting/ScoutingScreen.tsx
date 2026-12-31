@@ -3,6 +3,7 @@ import { Icon } from '../app/Icon'
 import { message, useLoad } from '../app/hooks'
 import { Confirm, Page } from '../app/ui'
 import { TEAM_DATA_EVENT, useTeam } from '../cloud/session'
+import { formatGrade, type PassingMetrics } from '../scoring/scoring'
 import type { DexiePracticeRepository } from '../storage/dexieRepository'
 import { CourtHeatmap } from './CourtHeatmap'
 import {
@@ -20,18 +21,26 @@ import {
   zoneCallout,
   type ServerRow,
 } from './insights'
-import { parseVolleyMetricsPdf } from './pdfParser'
 import { compareRoster, newFor, onRoster, rosterDetails } from './opponentRoster'
-import { RosterCheck } from './RosterCheck'
+import { parseVolleyMetricsPdf } from './pdfParser'
 import { RenameSets } from './RenameSets'
+import { RosterCheck } from './RosterCheck'
 import { noteWithOurName, setCalls } from './setNames'
 import { NOTE_LENGTH } from './sharing'
 import { StaffReceiveSheet } from './StaffReceiveSheet'
 import { summarizeStaffReceive, type StaffReceiveSummary } from './staffReceive'
-import { formatGrade } from '../scoring/scoring'
-import type { OpponentPlayer, ScoutedPlayer, ScoutingReport, ShotOutcome, ShotPhase, ShotSkill, StaffReceiveEntry } from './types'
+import type {
+  OpponentPlayer,
+  ScoutedPlayer,
+  ScoutingReport,
+  ShotOutcome,
+  ShotPhase,
+  ShotSkill,
+  StaffReceiveEntry,
+} from './types'
 
 type SubTab = 'scout' | 'heatmaps' | 'tables'
+type FullView = 'all' | 'attack' | 'serve'
 type TableSort = { key: string; desc: boolean } | null
 
 const toggleSort = (cur: TableSort, key: string, defaultDesc = true): TableSort =>
@@ -50,14 +59,14 @@ function sortRows<T>(rows: readonly T[], sort: TableSort, valueOf: (row: T, key:
 }
 
 function SortHead({
-  label, col, sort, onSort, defaultDesc = true, title,
+  label, col, sort, onSort, defaultDesc = true, title, num = false,
 }: {
-  label: string; col: string; sort: TableSort; onSort: (next: TableSort) => void; defaultDesc?: boolean; title?: string
+  label: string; col: string; sort: TableSort; onSort: (next: TableSort) => void; defaultDesc?: boolean; title?: string; num?: boolean
 }) {
   const on = sort?.key === col
   const aria = !on ? undefined : sort.desc ? ('descending' as const) : ('ascending' as const)
   return (
-    <th aria-sort={aria}>
+    <th aria-sort={aria} className={num ? 'num' : undefined}>
       <button type="button" className="scout-sort" title={title ?? `Sort by ${label}`} onClick={() => onSort(toggleSort(sort, col, defaultDesc))}>
         {label}<Icon name={on ? (sort.desc ? 'down' : 'up') : 'sort'} size={12} />
       </button>
@@ -87,6 +96,48 @@ function NewPlayers({ players }: { players: readonly OpponentPlayer[] }) {
   )
 }
 
+/** Inline 1.5–3.0 passing-index dot gauge with team-average reference tick. */
+function IndexMeter({ value, teamAvg, tone }: { value: number | null; teamAvg: number | null; tone: string }) {
+  if (value === null) return null
+  const pct = (v: number) => Math.max(4, Math.min(96, ((v - 1.5) / 1.5) * 100))
+  return (
+    <span className="scout-meter" aria-hidden="true">
+      {teamAvg !== null && <em style={{ left: `${pct(teamAvg)}%` }} />}
+      <i className={tone || 'mid'} style={{ left: `${pct(value)}%` }} />
+    </span>
+  )
+}
+
+/** Inline 0/1/2/3 grade distribution bar matching LFC's passing bars. */
+function MiniGradeBar({ m }: { m: PassingMetrics }) {
+  if (m.reps === 0) return null
+  return (
+    <span className="scout-gbar" aria-hidden="true">
+      {m.n0 > 0 && <i className="g0" style={{ flexGrow: m.n0 }} />}
+      {m.n1 > 0 && <i className="g1" style={{ flexGrow: m.n1 }} />}
+      {m.n2 > 0 && <i className="g2" style={{ flexGrow: m.n2 }} />}
+      {m.n3 > 0 && <i className="g3" style={{ flexGrow: m.n3 }} />}
+    </span>
+  )
+}
+
+/** Zero-centered diverging efficiency bar for opponent hitters. */
+function EffBar({ value }: { value: number | null }) {
+  if (value === null) return null
+  const clamped = Math.max(-0.25, Math.min(0.5, value))
+  // 0 sits at 33.3% so negative (-0.25..0) and positive (0..+0.50) share the same scale.
+  const zero = 33.3
+  const w = Math.abs(clamped / 0.75) * 100
+  const left = clamped >= 0 ? zero : zero - w
+  const cls = clamped >= 0.25 ? 'danger' : clamped <= 0.1 ? 'safe' : 'neutral'
+  return (
+    <span className="scout-effbar" aria-hidden="true">
+      <em style={{ left: `${zero}%` }} />
+      <i className={cls} style={{ left: `${left}%`, width: `${Math.max(2, w)}%` }} />
+    </span>
+  )
+}
+
 export function ScoutingScreen({ repository }: { repository: DexiePracticeRepository }) {
   const { data, error, reload } = useLoad(
     useCallback(async () => {
@@ -106,8 +157,11 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     addEventListener(TEAM_DATA_EVENT, reload)
     return () => removeEventListener(TEAM_DATA_EVENT, reload)
   }, [reload])
+
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tab, setTab] = useState<SubTab>('scout')
+  const [previewSkill, setPreviewSkill] = useState<ShotSkill>('attack')
+  const [fullView, setFullView] = useState<FullView>('all')
   const [busy, setBusy] = useState(false)
   const [uploadErr, setUploadErr] = useState<string | null>(null)
   const [newNote, setNewNote] = useState('')
@@ -137,12 +191,10 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     return reports.find((r) => r.id === selectedId) ?? reports[0]!
   }, [reports, selectedId])
 
-  // Keeps the same college on screen when another one arrives.
   useEffect(() => {
     if (active && selectedId === null) setSelectedId(active.id)
   }, [active, selectedId])
 
-  /** Saves on this device, shows it, and sends it to the team. */
   const change = async (run: () => Promise<unknown>) => {
     try {
       setUploadErr(null)
@@ -163,12 +215,12 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     setOutcome('all')
   }
 
-  const jumpToAttackMap = (opts: { player?: string; setCall?: string }) => {
+  const jumpToAttackMap = (opts: { player?: string; setCall?: string; rot?: number }) => {
     setSkill('attack')
     setPlayerFilter(opts.player ?? 'Team')
     setPhase('all')
     setCategory(opts.setCall ?? 'all')
-    setRotation('all')
+    setRotation(opts.rot ?? 'all')
     setOutcome('all')
     setTab('heatmaps')
   }
@@ -229,7 +281,6 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     await change(() => repository.deleteScoutingReport(id))
   }
 
-  // Filter options derived from active report
   const attackShotPlayers = useMemo(() => {
     if (!active) return []
     return [...new Set(active.shots.filter((s) => s.skill === 'attack' && s.player !== 'Team').map((s) => s.player))]
@@ -270,7 +321,6 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
         if (category !== 'all' && s.category !== category) return false
         return true
       }
-      // Attack filters
       if (rotation !== 'all') {
         if (s.rotation !== rotation) return false
         if (phase !== 'all' && s.phase !== phase) return false
@@ -283,7 +333,6 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
         if (s.player !== playerFilter) return false
         if (s.phase !== phase) return false
       } else {
-        // Avoid double-counting: when "All players", use individual player All Attacks
         if (s.player === 'Team' || s.phase !== phase) return false
       }
       if (category !== 'all' && s.category !== category) return false
@@ -291,16 +340,18 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     })
   }, [active, skill, playerFilter, phase, category, rotation, outcome])
 
-  const teamAttackPreviewShots = useMemo(
-    () => (active ? active.shots.filter((s) => s.skill === 'attack' && s.player === 'Team' && s.rotation === null) : []),
-    [active],
-  )
+  const previewShots = useMemo(() => {
+    if (!active) return []
+    return previewSkill === 'attack'
+      ? active.shots.filter((s) => s.skill === 'attack' && s.player === 'Team' && s.rotation === null)
+      : active.shots.filter((s) => s.skill === 'serve')
+  }, [active, previewSkill])
+  const previewCallout = useMemo(() => zoneCallout(computeZoneSummary(previewShots), previewSkill), [previewShots, previewSkill])
 
   const rosterChange = useMemo(() => (active?.roster ? compareRoster(active.players, active.roster) : null), [active])
   const gone = useMemo(() => new Set(rosterChange?.gone.map((p) => p.id)), [rosterChange])
   const nowById = useMemo(() => new Map(rosterChange?.back.map((b) => [b.player.id, b.now])), [rosterChange])
   const jersey = (p: ScoutedPlayer) => nowById.get(p.id)?.jersey ?? p.jersey
-  /** Height and year under a name, once the roster is known. */
   const heightYear = (p: ScoutedPlayer) => {
     const now = nowById.get(p.id)
     const text = now && [now.height, now.year, now.jersey !== p.jersey && `was #${p.jersey}`].filter(Boolean).join(' · ')
@@ -308,34 +359,48 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
   }
   const chart = (name: string) => (rosterChange ? onRoster(name, rosterChange) : { now: null, gone: false })
   const selected = chart(playerFilter)
-  const serveAcePct = (p: ScoutedPlayer) => (p.serve.attempts > 0 ? Math.round((p.serve.aces / p.serve.attempts) * 1000) / 10 : null)
 
-  /** One player's line in Full Stats. */
+  const serveAcePct = (p: ScoutedPlayer) => (p.serve.attempts > 0 ? Math.round((p.serve.aces / p.serve.attempts) * 1000) / 10 : null)
+  const fullEmptyCols = fullView === 'all' ? 15 : fullView === 'attack' ? 9 : 7
+
   const statRow = (p: ScoutedPlayer) => (
     <tr key={p.id}>
       <td><b>#{jersey(p)} {nowById.get(p.id)?.name ?? p.name}</b>{gone.has(p.id) && <Gone />}</td>
       {rosterChange && <><td>{nowById.get(p.id)?.height || '—'}</td><td>{nowById.get(p.id)?.year || '—'}</td></>}
       <td><small>{p.role}</small></td>
-      <td>{p.setsPlayed}</td>
-      <td>{p.attack.attempts}</td>
-      <td>{p.attack.kills}</td>
-      <td>{fmtPct(p.attack.killPct, 1)}</td>
-      <td><b>{fmtEff(p.attack.eff)}</b></td>
-      <td>{fmtEff(p.attack.fbEff)}</td>
-      <td>{fmtEff(p.attack.transEff)}</td>
-      <td>{fmtPct(p.attack.errorPct, 1)}</td>
-      <td>{fmtPct(p.attack.blockedPct, 1)}</td>
-      <td>{p.serve.attempts}</td>
-      <td>{p.serve.aces}</td>
-      <td>{fmtPct(serveAcePct(p), 1)}</td>
-      <td>{fmtPct(p.serve.errorPct, 1)}</td>
-      <td>{fmtPct(p.serve.pointScoringPct, 1)}</td>
-      <td>{fmtPct(p.serve.oppGoodPassPct, 1)}</td>
+      <td className="num">{p.setsPlayed}</td>
+      {fullView !== 'serve' && (
+        <>
+          <td className="num">{p.attack.attempts}</td>
+          <td className="num">{p.attack.kills}</td>
+          <td className="num">{fmtPct(p.attack.killPct, 1)}</td>
+          <td className={`num ${(p.attack.eff ?? 0) >= 0.25 ? 'num-bad' : (p.attack.eff ?? 0) <= 0.1 ? 'num-good' : ''}`}><b>{fmtEff(p.attack.eff)}</b></td>
+          <td className="num">{fmtEff(p.attack.fbEff)}</td>
+          <td className="num">{fmtEff(p.attack.transEff)}</td>
+          <td className="num">{fmtPct(p.attack.errorPct, 1)}</td>
+          <td className="num">{fmtPct(p.attack.blockedPct, 1)}</td>
+        </>
+      )}
+      {fullView !== 'attack' && (
+        <>
+          <td className="num">{p.serve.attempts}</td>
+          <td className="num">{p.serve.aces}</td>
+          <td className="num">{fmtPct(serveAcePct(p), 1)}</td>
+          <td className="num">{fmtPct(p.serve.errorPct, 1)}</td>
+          <td className={`num ${(p.serve.pointScoringPct ?? 0) >= 42 ? 'num-bad' : ''}`}><b>{fmtPct(p.serve.pointScoringPct, 1)}</b></td>
+          <td className={`num ${p.serve.oppGoodPassPct !== null && p.serve.oppGoodPassPct <= 40 ? 'num-bad' : ''}`}>{fmtPct(p.serve.oppGoodPassPct, 1)}</td>
+        </>
+      )}
     </tr>
   )
+
   const highlights = useMemo(() => (active ? buildHighlights(active) : []), [active])
+  const highlightByTitle = useMemo(() => new Map(highlights.map((h) => [h.title, h])), [highlights])
   const rotExtreme = useMemo(() => (active ? rotationRank(active.rotations) : { weakest: null, strongest: null }), [active])
+  const maxRotDiff = useMemo(() => Math.max(10, ...(active?.rotations.map((r) => Math.abs(r.pointDiff)) ?? [10])), [active])
   const hitters = useMemo(() => (active ? primaryHitters(active.players) : []), [active])
+  const maxHitterAtt = useMemo(() => Math.max(1, ...hitters.map((p) => p.attack.attempts)), [hitters])
+  const totalSetAtt = useMemo(() => Math.max(1, ...(active ? [active.setTypes.reduce((n, s) => n + s.attempts, 0)] : [1])), [active])
   const passers = useMemo(() => (active ? primaryPassers(active.players) : []), [active])
   const serverRows = useMemo(() => (active ? buildServerRows(active) : []), [active])
   const hasStaffReceive = (active?.staffReceive?.length ?? 0) > 0
@@ -492,7 +557,6 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
   return (
     <Page
       title="Opponent Scouting"
-      sub={`Import a VolleyMetrics Full Tactical PDF for a 1-page scout and heat maps. ${member ? 'All staff see it on every device.' : 'It stays on this device and is not in backups.'}`}
       actions={
         <div className="scout-head-actions">
           <input
@@ -502,12 +566,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
             className="sr"
             onChange={(e) => void handleFile(e.target.files?.[0])}
           />
-          <button
-            type="button"
-            className="primary"
-            disabled={busy}
-            onClick={() => fileInput.current?.click()}
-          >
+          <button type="button" className="primary" disabled={busy} onClick={() => fileInput.current?.click()}>
             <Icon name="download" />
             {busy ? 'Reading PDF…' : 'Import VolleyMetrics PDF'}
           </button>
@@ -521,18 +580,32 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     >
       {error && <p className="alert" role="alert">{error}</p>}
       {removing && active && (
-        <Confirm title={`Remove ${active.teamName}?`} action="Remove" onCancel={() => setRemoving(false)}
-          onConfirm={() => { setRemoving(false); void handleDelete(active.id) }}>
-          <p>This deletes the report and its bench notes {member ? 'for all staff, on every device' : 'from this device'}. You can import the PDF again, but not the notes.</p>
+        <Confirm
+          title={`Remove ${active.teamName}?`}
+          action="Remove"
+          onCancel={() => setRemoving(false)}
+          onConfirm={() => {
+            setRemoving(false)
+            void handleDelete(active.id)
+          }}
+        >
+          <p>
+            This deletes the report and its bench notes {member ? 'for all staff, on every device' : 'from this device'}. You can import the PDF again, but not the notes.
+          </p>
         </Confirm>
       )}
       {renaming && (
-        <RenameSets calls={calls} names={ourNames} shared={member !== null} onClose={() => setRenaming(false)}
+        <RenameSets
+          calls={calls}
+          names={ourNames}
+          shared={member !== null}
+          onClose={() => setRenaming(false)}
           onSave={async (changes) => {
             await repository.renameSets(changes)
             reload()
             syncNow()
-          }} />
+          }}
+        />
       )}
       {editingReceive && active && (
         <StaffReceiveSheet
@@ -561,7 +634,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
             <Icon name="target" size={32} />
             <h2>Drop a VolleyMetrics Full Tactical PDF here</h2>
             <p className="quiet">
-              In VolleyMetrics, go to <b>Reports → Full Tactical Report</b> for an opponent and download the PDF.
+              In VolleyMetrics, go to <b>Reports → Full Tactical Report</b> for an opponent and download the PDF.{' '}
               {member ? 'All staff will see the results. The PDF itself is not uploaded.' : 'The app reads it on this device and does not upload it.'}
             </p>
             <button type="button" className="primary" disabled={busy} onClick={() => fileInput.current?.click()}>
@@ -572,8 +645,19 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
       ) : (
         active && (
           <div className="scout-wrap">
-            {/* Opponent selector & view switcher */}
-            <div className="scout-toolbar no-print">
+            {/* Sub-navigation tabs matching Player Analytics + opponent switcher */}
+            <div className="scout-nav-bar no-print">
+              <div className="scout-tabs" role="group" aria-label="Scouting view">
+                {([
+                  ['scout', '1-Page Scout'],
+                  ['heatmaps', 'Heat Maps'],
+                  ['tables', 'Full Stats'],
+                ] as const).map(([v, label]) => (
+                  <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="scout-opponents" role="group" aria-label="Saved opponents">
                 {reports.map((r) => (
                   <button
@@ -595,38 +679,26 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                   </button>
                 ))}
               </div>
-              <div className="segments" role="group" aria-label="Scouting view">
-                {([
-                  ['scout', '1-Page Scout'],
-                  ['heatmaps', 'Heat Maps'],
-                  ['tables', 'Full Stats'],
-                ] as const).map(([v, label]) => (
-                  <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
             </div>
 
-            {/* Opponent Hero KPI Strip */}
-            <section className="panel scout-hero">
-              <div className="scout-hero-title">
-                <div>
+            {/* Dark-to-Light Opponent Masthead + KPI Strip */}
+            <section className="panel scout-masthead">
+              <div className="scout-id-block">
+                <div className="scout-id-art" aria-hidden="true" />
+                <div className="scout-id-top">
                   <span className="scout-code-pill">{active.teamCode}</span>
-                  <h2>{active.teamName}</h2>
-                  <p className="quiet">
-                    {active.matchCount} matches ({active.totals.setsPlayed} sets)
-                    {recordText && ` · ${recordText}`}
-                    {confRank && ` · #${confRank.rank} of ${confRank.total} conf. hitting eff`}
-                  </p>
+                  {canManage && (
+                    <button type="button" className="bare scout-id-remove no-print" onClick={() => setRemoving(true)}>
+                      Remove
+                    </button>
+                  )}
                 </div>
-                {canManage && <button
-                  type="button"
-                  className="bare no-print"
-                  onClick={() => setRemoving(true)}
-                >
-                  Remove
-                </button>}
+                <h2>{active.teamName}</h2>
+                <p className="scout-id-meta">
+                  {active.matchCount} matches ({active.totals.setsPlayed} sets)
+                  {recordText && ` · ${recordText}`}
+                  {confRank && ` · #${confRank.rank} of ${confRank.total} conf. eff`}
+                </p>
               </div>
               <dl className="scout-kpis">
                 <div>
@@ -640,376 +712,470 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                   <small>Pt diff {active.totals.pointDiff > 0 ? `+${active.totals.pointDiff}` : active.totals.pointDiff}</small>
                 </div>
                 <div>
-                  <dt>Pass Index (4-pt)</dt>
+                  <dt>Pass Index</dt>
                   <dd>{fmtIdx(active.totals.passIndex)}</dd>
                   <small>{fmtPct(active.totals.goodPassPct, 1)} GP · {fmtPct(active.totals.errorAndOverpassPct, 1)} E/OP</small>
                 </div>
                 <div>
-                  <dt>Jump vs Float GP%</dt>
+                  <dt>Spin vs Float GP%</dt>
                   <dd>{fmtPct(active.totals.jumpGoodPassPct, 1)} / {fmtPct(active.totals.jumpFloatGoodPassPct, 1)}</dd>
-                  <small>Spin vs. Jump Float</small>
+                  <small>Jump spin vs. float</small>
                 </div>
                 <div>
                   <dt>Serve Pressure</dt>
                   <dd>{fmtPct(active.totals.pointScoringPct, 1)} PS%</dd>
-                  <small>{active.totals.aces} aces · {fmtPct(active.totals.serveErrorPct, 1)} err</small>
+                  <small>
+                    {active.totals.aces} aces · {fmtPct(active.totals.serveErrorPct, 1)} err
+                    {active.totals.oppGoodPassPct !== null && ` · ${fmtPct(active.totals.oppGoodPassPct, 0)} Opp GP`}
+                  </small>
                 </div>
               </dl>
             </section>
 
-            {/* TAB 1: 1-PAGE OPPONENT SCOUTING REPORT */}
+            {/* TAB 1: 1-PAGE OPPONENT SCOUTING WORKSPACE */}
             {tab === 'scout' && (
-              <div className="scout-grid">
-                {/* Key Auto-Detected Scouting Takeaways */}
-                <section className="panel scout-section span-2">
-                  <div className="scout-sec-head">
-                    <h3>Match Game Plan — Key Edges</h3>
-                    <span className="quiet">Evidence-backed from {active.matchCount} VolleyMetrics matches</span>
-                  </div>
-                  <div className="scout-highlights">
-                    {highlights.map((h, i) => (
-                      <article key={i} className={`scout-highlight ${h.tone}`}>
-                        <span className={`badge ${h.tone}`}>{h.tag}</span>
-                        <h4>{h.title}</h4>
-                        <p>{noteWithOurName(h.detail, nameOf)}</p>
-                      </article>
-                    ))}
-                  </div>
-                </section>
-
-                <RosterCheck key={active.id} report={active} change={rosterChange} shared={member !== null}
-                  onSave={async (roster) => {
-                    await repository.saveOpponentRoster(active.id, roster)
-                    reload()
-                    syncNow()
-                  }} />
-
-                {/* Rotation Breakdown */}
-                <section className="panel scout-section">
-                  <div className="scout-sec-head">
-                    <h3>Weakest &amp; Strongest Rotations</h3>
-                    {rotExtreme.weakest && (
-                      <span className="badge low">{rotExtreme.weakest.pointDiff < 0 ? 'Target' : 'Lowest:'} R{rotExtreme.weakest.rotation}</span>
-                    )}
-                  </div>
-                  <div className="scout-table-wrap">
-                    <table className="scout-table">
-                      <thead>
-                        <tr>
-                          <th>Rot</th>
-                          <th>FBSO%</th>
-                          <th>SO%</th>
-                          <th>FBSO Eff</th>
-                          <th>Dump%</th>
-                          <th>Pt Diff</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {active.rotations.map((r) => {
-                          const isWeak = rotExtreme.weakest?.rotation === r.rotation
-                          const isStrong = rotExtreme.strongest?.rotation === r.rotation
-                          return (
-                            <tr key={r.rotation} className={isWeak ? 'row-weak' : isStrong ? 'row-strong' : ''}>
-                              <td>
-                                <b>R{r.rotation}</b>
-                                {isWeak && <small className="tag-inline low">{r.pointDiff < 0 ? 'Trap' : 'Lowest'}</small>}
-                                {isStrong && <small className="tag-inline strong">Best</small>}
-                              </td>
-                              <td>{fmtPct(r.fbsoPct)}</td>
-                              <td>{fmtPct(r.soPct)}</td>
-                              <td>{fmtEff(r.fbsoEff)}</td>
-                              <td>{r.dumpPct !== null ? `${r.dumpPct}%` : '—'}</td>
-                              <td className={r.pointDiff < -15 ? 'num-bad' : r.pointDiff > 5 ? 'num-good' : ''}>
-                                <b>{r.pointDiff > 0 ? `+${r.pointDiff}` : r.pointDiff}</b>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-
-                {/* Serve Targets (Reception Breakdown) */}
-                <section className="panel scout-section">
-                  <div className="scout-sec-head">
-                    <h3>Who to Serve (Passers)</h3>
-                    <button type="button" className="link no-print" onClick={() => setEditingReceive(true)}>
-                      {hasStaffReceive ? 'Edit 0–3 stats' : 'Add 0–3 receive stats'}
-                    </button>
-                  </div>
-                  <div className="scout-table-wrap">
-                    <table className="scout-table">
-                      <thead>
-                        <tr>
-                          <SortHead label="Player" col="player" sort={passerSort} onSort={setPasserSort} defaultDesc={false} />
-                          <SortHead label="Att" col="att" sort={passerSort} onSort={setPasserSort} />
-                          <SortHead label="Idx" col="idx" sort={passerSort} onSort={setPasserSort} title="VolleyMetrics 4-pt index" />
-                          {hasStaffReceive && (
-                            <SortHead label="Staff 0–3" col="staff" sort={passerSort} onSort={setPasserSort} title="Staff-charted 0–3 average" />
-                          )}
-                          <SortHead label="GP%" col="gp" sort={passerSort} onSort={setPasserSort} />
-                          <SortHead label="E/OP%" col="eop" sort={passerSort} onSort={setPasserSort} />
-                          <SortHead label="Spin" col="spin" sort={passerSort} onSort={setPasserSort} title="Good pass % vs jump spin" />
-                          <SortHead label="Float" col="float" sort={passerSort} onSort={setPasserSort} title="Good pass % vs jump float" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sortedPassers.map((r) => {
-                          const p = r.player
-                          const idx = p?.reception.index ?? 2.3
-                          const tone = !p ? '' : p.reception.attempts < 25 ? 'limited' : idx <= 2.1 ? 'low' : idx >= 2.48 ? 'strong' : ''
-                          const st = r.staffSummary
-                          return (
-                            <tr key={r.key}>
-                              <td>
-                                <b>{r.jersey ? `#${r.jersey} ` : ''}{r.name}</b>
-                                {p && gone.has(p.id) && <Gone />}
-                                {!p && <small className="tag-inline strong">Staff</small>}
-                                {p && !gone.has(p.id) && tone === 'low' && <small className="tag-inline low">Target</small>}
-                                {p && !gone.has(p.id) && tone === 'strong' && <small className="tag-inline strong">Avoid</small>}
-                                {p && tone === 'limited' && <small className="tag-inline limited">Small n</small>}
-                                {p && heightYear(p)}
-                              </td>
-                              <td>{p ? p.reception.attempts : '—'}</td>
-                              <td><b>{p ? fmtIdx(p.reception.index) : '—'}</b></td>
-                              {hasStaffReceive && (
-                                <td>
-                                  {st && st.total.reps > 0 ? (
-                                    <>
-                                      <b>{formatGrade(st.total.meanGrade)}</b> <small className="quiet">({st.total.reps})</small>
-                                      {st.split && (
-                                        <small className="player-now">
-                                          {[st.float && `F ${formatGrade(st.float.meanGrade)}`, st.topspin && `T ${formatGrade(st.topspin.meanGrade)}`].filter(Boolean).join(' · ')}
-                                        </small>
-                                      )}
-                                    </>
-                                  ) : '—'}
-                                </td>
-                              )}
-                              <td>{p ? fmtPct(p.reception.goodPassPct, 0) : '—'}</td>
-                              <td>{p ? fmtPct(p.reception.errorAndOverpassPct, 0) : '—'}</td>
-                              <td>{p ? fmtPct(p.reception.jumpGoodPassPct, 0) : '—'}</td>
-                              <td>{p ? fmtPct(p.reception.jumpFloatGoodPassPct, 0) : '—'}</td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                  <NewPlayers players={newFor('pass', rosterChange?.fresh ?? [])} />
-                </section>
-
-                {/* Top Hitters & Set Tendencies */}
-                <section className="panel scout-section">
-                  <div className="scout-sec-head">
-                    <h3>Top Hitters &amp; Blocking Priorities</h3>
-                    <span className="quiet">Click column headers to sort · click hitter or set call for heat map</span>
-                  </div>
-                  <div className="scout-table-wrap">
-                    <table className="scout-table">
-                      <thead>
-                        <tr>
-                          <SortHead label="Player" col="player" sort={hitterSort} onSort={setHitterSort} defaultDesc={false} />
-                          <SortHead label="Role" col="role" sort={hitterSort} onSort={setHitterSort} defaultDesc={false} />
-                          <SortHead label="Att" col="att" sort={hitterSort} onSort={setHitterSort} />
-                          <SortHead label="Kills" col="kills" sort={hitterSort} onSort={setHitterSort} />
-                          <SortHead label="Kill%" col="killPct" sort={hitterSort} onSort={setHitterSort} />
-                          <SortHead label="Eff" col="eff" sort={hitterSort} onSort={setHitterSort} />
-                          <SortHead label="Err%" col="errPct" sort={hitterSort} onSort={setHitterSort} />
-                          <SortHead label="Blk%" col="blkPct" sort={hitterSort} onSort={setHitterSort} />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sortedHitters.slice(0, 8).map((p) => {
-                          const shotName = findShotPlayer(p.name, attackShotPlayers)
-                          return (
-                            <tr key={p.id}>
-                              <td>
-                                {shotName ? (
-                                  <button type="button" className="scout-jump" onClick={() => jumpToAttackMap({ player: shotName })}>
-                                    <b>#{jersey(p)} {p.name}</b>
-                                  </button>
-                                ) : (
-                                  <b>#{jersey(p)} {p.name}</b>
-                                )}
-                                {gone.has(p.id) && <Gone />}
-                                {heightYear(p)}
-                              </td>
-                              <td><small>{p.role.slice(0, 3)}</small></td>
-                              <td>{p.attack.attempts}</td>
-                              <td>{p.attack.kills}</td>
-                              <td>{fmtPct(p.attack.killPct, 1)}</td>
-                              <td className={(p.attack.eff ?? 0) >= 0.25 ? 'num-bad' : (p.attack.eff ?? 0) <= 0.1 ? 'num-good' : ''}>
-                                <b>{fmtEff(p.attack.eff)}</b>
-                              </td>
-                              <td>{fmtPct(p.attack.errorPct, 0)}</td>
-                              <td>{fmtPct(p.attack.blockedPct, 0)}</td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                  <NewPlayers players={newFor('hit', rosterChange?.fresh ?? [])} />
-                  {active.setTypes.length > 0 && (
-                    <div className="scout-set-pills">
-                      <span className="quiet">Set calls:</span>
-                      {active.setTypes.slice(0, 6).map((s) => (
-                        <button
-                          key={s.name}
-                          type="button"
-                          className="scout-pill scout-pill-btn"
-                          title={`Open ${nameOf(s.name)} attack heat map`}
-                          onClick={() => jumpToAttackMap({ setCall: s.name })}
-                        >
-                          <b>{nameOf(s.name)}</b> {s.attempts} ({fmtEff(s.eff)})
-                        </button>
-                      ))}
-                      <button type="button" className="link no-print" onClick={() => setRenaming(true)}>Rename set calls</button>
-                    </div>
-                  )}
-                </section>
-
-                {/* Opponent Servers (Serving Breakdown on 1-Page Scout) */}
-                {serverRows.length > 0 && (
-                  <section className="panel scout-section span-2" aria-label="Opponent servers">
+              <div className="scout-workspace">
+                {/* LEFT MAIN ANALYTICAL COLUMN */}
+                <div className="scout-main">
+                  {/* 1. Visual Rotation Matchup Strip (R1-R6) */}
+                  <section className="panel scout-section" aria-label="Rotation matchup">
                     <div className="scout-sec-head">
-                      <h3>Opponent Servers (Type, Pressure &amp; Pass Impact)</h3>
-                      <button type="button" className="link no-print" onClick={() => jumpToServeMap()}>
-                        Open serve heat maps →
+                      <div>
+                        <h3>Rotation Matchup</h3>
+                        <p className="quiet">Point differential &amp; sideout % by rotation · click any rotation for its attack map</p>
+                      </div>
+                      {rotExtreme.weakest && (
+                        <span className="badge low">
+                          {rotExtreme.weakest.pointDiff < 0 ? 'Trap' : 'Lowest'}: R{rotExtreme.weakest.rotation}
+                        </span>
+                      )}
+                    </div>
+                    <div className="scout-rot-strip">
+                      {active.rotations.map((r) => {
+                        const isWeak = rotExtreme.weakest?.rotation === r.rotation
+                        const isStrong = rotExtreme.strongest?.rotation === r.rotation
+                        const mag = Math.min(50, (Math.abs(r.pointDiff) / maxRotDiff) * 50)
+                        return (
+                          <button
+                            key={r.rotation}
+                            type="button"
+                            className={`scout-rot-tile${isWeak ? ' weak' : isStrong ? ' strong' : ''}`}
+                            onClick={() => jumpToAttackMap({ rot: r.rotation })}
+                          >
+                            <div className="rot-top">
+                              <b>R{r.rotation}</b>
+                              {isWeak && <small className="tag-inline low">{r.pointDiff < 0 ? 'Trap' : 'Low'}</small>}
+                              {isStrong && <small className="tag-inline strong">Best</small>}
+                            </div>
+                            <strong className={`rot-diff${r.pointDiff < 0 ? ' num-bad' : r.pointDiff > 0 ? ' num-good' : ''}`}>
+                              {r.pointDiff > 0 ? `+${r.pointDiff}` : r.pointDiff}
+                            </strong>
+                            <span className="rot-bar" aria-hidden="true">
+                              <em />
+                              {r.pointDiff !== 0 && (
+                                <i
+                                  className={r.pointDiff < 0 ? 'neg' : 'pos'}
+                                  style={{
+                                    left: r.pointDiff >= 0 ? '50%' : `${50 - mag}%`,
+                                    width: `${Math.max(4, mag)}%`,
+                                  }}
+                                />
+                              )}
+                            </span>
+                            <dl className="rot-nums">
+                              <div><dt>SO</dt><dd>{fmtPct(r.soPct)}</dd></div>
+                              <div><dt>FBSO</dt><dd>{fmtPct(r.fbsoPct)}</dd></div>
+                              {r.fbsoEff !== null && <div><dt>Eff</dt><dd>{fmtEff(r.fbsoEff)}</dd></div>}
+                              {r.dumpPct !== null && r.dumpPct > 0 && <div className="dump"><dt>Dump</dt><dd>{r.dumpPct}%</dd></div>}
+                            </dl>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
+
+                  {/* 2. Who to Serve (Passers) + Staff 0-3 */}
+                  <section className="panel scout-section">
+                    <div className="scout-sec-head">
+                      <div>
+                        <h3>Who to Serve (Passers)</h3>
+                        <p className="quiet">VolleyMetrics 4-pt index against team avg ({fmtIdx(active.totals.passIndex)})</p>
+                      </div>
+                      <button type="button" className="no-print" onClick={() => setEditingReceive(true)}>
+                        {hasStaffReceive ? 'Edit 0–3 stats' : 'Add 0–3 receive stats'}
                       </button>
                     </div>
                     <div className="scout-table-wrap">
                       <table className="scout-table">
                         <thead>
                           <tr>
-                            <SortHead label="Server" col="player" sort={serverSort} onSort={setServerSort} defaultDesc={false} />
-                            <SortHead label="Type" col="type" sort={serverSort} onSort={setServerSort} defaultDesc={false} />
-                            <SortHead label="Att" col="att" sort={serverSort} onSort={setServerSort} />
-                            <SortHead label="Ace%" col="acePct" sort={serverSort} onSort={setServerSort} />
-                            <SortHead label="Err%" col="errPct" sort={serverSort} onSort={setServerSort} />
-                            <SortHead label="Opass%" col="opassPct" sort={serverSort} onSort={setServerSort} title="Overpass %" />
-                            <SortHead label="PS%" col="psPct" sort={serverSort} onSort={setServerSort} title="Point scoring %" />
-                            <SortHead label="Opp GP%" col="oppGp" sort={serverSort} onSort={setServerSort} title="Opponent good pass % against this server (lower is tougher)" />
+                            <SortHead label="Player" col="player" sort={passerSort} onSort={setPasserSort} defaultDesc={false} />
+                            <SortHead label="Att" col="att" sort={passerSort} onSort={setPasserSort} num />
+                            <SortHead label="Idx" col="idx" sort={passerSort} onSort={setPasserSort} title="VolleyMetrics 4-pt index" />
+                            {hasStaffReceive && (
+                              <SortHead label="Staff 0–3" col="staff" sort={passerSort} onSort={setPasserSort} title="Staff-charted 0–3 average" />
+                            )}
+                            <SortHead label="GP%" col="gp" sort={passerSort} onSort={setPasserSort} num />
+                            <SortHead label="E/OP%" col="eop" sort={passerSort} onSort={setPasserSort} num />
+                            <SortHead label="Spin" col="spin" sort={passerSort} onSort={setPasserSort} title="Good pass % vs jump spin" num />
+                            <SortHead label="Float" col="float" sort={passerSort} onSort={setPasserSort} title="Good pass % vs jump float" num />
                           </tr>
                         </thead>
                         <tbody>
-                          {sortedServers.slice(0, 12).map((s) => {
-                            const isGone = (s.playerId ? gone.has(s.playerId) : false) || chart(s.player).gone
-                            const num = s.playerId ? nowById.get(s.playerId)?.jersey ?? s.jersey : s.jersey
+                          {sortedPassers.map((r) => {
+                            const p = r.player
+                            const idx = p?.reception.index ?? 2.3
+                            const tone = !p ? '' : p.reception.attempts < 25 ? 'limited' : idx <= 2.1 ? 'low' : idx >= 2.48 ? 'strong' : ''
+                            const st = r.staffSummary
+                            const spinVal = p?.reception.jumpGoodPassPct ?? null
+                            const floatVal = p?.reception.jumpFloatGoodPassPct ?? null
+                            const splitGap = spinVal !== null && floatVal !== null ? spinVal - floatVal : 0
                             return (
-                              <tr key={s.key}>
+                              <tr key={r.key}>
                                 <td>
-                                  {s.chartPlayer ? (
-                                    <button type="button" className="scout-jump" onClick={() => jumpToServeMap(s.chartPlayer!, s.serveType)}>
-                                      <b>{num ? `#${num} ` : ''}{s.player}</b>
-                                    </button>
-                                  ) : (
-                                    <b>{num ? `#${num} ` : ''}{s.player}</b>
-                                  )}
-                                  {isGone && <Gone />}
+                                  <b>{r.jersey ? `#${r.jersey} ` : ''}{r.name}</b>
+                                  {p && gone.has(p.id) && <Gone />}
+                                  {!p && <small className="tag-inline strong">Staff</small>}
+                                  {p && !gone.has(p.id) && tone === 'low' && <small className="tag-inline low">Target</small>}
+                                  {p && !gone.has(p.id) && tone === 'strong' && <small className="tag-inline strong">Avoid</small>}
+                                  {p && tone === 'limited' && <small className="tag-inline limited">Small n</small>}
+                                  {p && heightYear(p)}
                                 </td>
+                                <td className="num">{p ? p.reception.attempts : '—'}</td>
                                 <td>
-                                  {s.serveType}
-                                  {s.speed && <small className="quiet"> · {s.speed}</small>}
+                                  {p ? (
+                                    <div className="scout-val-viz">
+                                      <b>{fmtIdx(p.reception.index)}</b>
+                                      <IndexMeter value={p.reception.index} teamAvg={active.totals.passIndex} tone={tone} />
+                                    </div>
+                                  ) : '—'}
                                 </td>
-                                <td>{s.attempts}</td>
-                                <td><b>{fmtPct(s.acePct, 1)}</b></td>
-                                <td>{fmtPct(s.errorPct, 1)}</td>
-                                <td>{fmtPct(s.overpassPct, 1)}</td>
-                                <td className={(s.psPct ?? 0) >= 42 ? 'num-bad' : ''}><b>{fmtPct(s.psPct, 1)}</b></td>
-                                <td className={s.oppGoodPassPct !== null && s.oppGoodPassPct <= 40 ? 'num-bad' : ''}>
-                                  {fmtPct(s.oppGoodPassPct, 1)}
+                                {hasStaffReceive && (
+                                  <td>
+                                    {st && st.total.reps > 0 ? (
+                                      <div className="scout-staff-cell">
+                                        <span><b>{formatGrade(st.total.meanGrade)}</b> <small className="quiet">({st.total.reps})</small></span>
+                                        <MiniGradeBar m={st.total} />
+                                        {st.split && (
+                                          <small className="player-now">
+                                            {[st.float && `F ${formatGrade(st.float.meanGrade)}`, st.topspin && `T ${formatGrade(st.topspin.meanGrade)}`].filter(Boolean).join(' · ')}
+                                          </small>
+                                        )}
+                                      </div>
+                                    ) : '—'}
+                                  </td>
+                                )}
+                                <td className="num">{p ? fmtPct(p.reception.goodPassPct, 0) : '—'}</td>
+                                <td className={`num ${p && (p.reception.errorAndOverpassPct ?? 0) >= 14 ? 'num-bad' : ''}`}>
+                                  {p ? fmtPct(p.reception.errorAndOverpassPct, 0) : '—'}
                                 </td>
+                                <td className={`num ${splitGap <= -8 ? 'num-bad' : ''}`}>{p ? fmtPct(spinVal, 0) : '—'}</td>
+                                <td className={`num ${splitGap >= 8 ? 'num-bad' : ''}`}>{p ? fmtPct(floatVal, 0) : '—'}</td>
                               </tr>
                             )
                           })}
                         </tbody>
                       </table>
                     </div>
+                    <NewPlayers players={newFor('pass', rosterChange?.fresh ?? [])} />
                   </section>
-                )}
 
-                {/* Mini Court Heat Map Preview */}
-                <section className="panel scout-section">
-                  <CourtHeatmap
-                    shots={teamAttackPreviewShots}
-                    title={`${active.teamCode} Attack Landing Heat Map`}
-                    compact
-                    defaultMode="heat"
-                  />
-                  <div className="scout-card-cta no-print">
-                    <button type="button" onClick={() => setTab('heatmaps')}>
-                      Open full interactive Heat Maps →
-                    </button>
-                  </div>
-                </section>
-
-                {/* Saved LFC Lineups Matchup */}
-                <section className="panel scout-section">
-                  <div className="scout-sec-head">
-                    <h3>Our Saved Lineups (Matchup)</h3>
-                    <a className="link no-print" href="#/lineups">Edit lineups</a>
-                  </div>
-                  {(data?.lineups.length ?? 0) === 0 ? (
-                    <p className="quiet">
-                      No saved LFC lineups yet. Save a 5-1 or 6-2 lineup on the <a href="#/lineups">Lineups</a> tab to compare matchups here.
-                    </p>
-                  ) : (
-                    <ul className="scout-lineups">
-                      {data!.lineups.map((lu) => (
-                        <li key={lu.id}>
-                          <div>
-                            <b>{lu.name}</b> <span className="scout-pill">{lu.system}</span>
-                          </div>
-                          <p className="quiet">
-                            {Object.entries(lu.spots)
-                              .filter(([, pid]) => Boolean(pid))
-                              .map(([spot, pid]) => `${spot}: ${playerNames.get(pid!) ?? 'Player'}`)
-                              .join(' · ')}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-
-                {/* Editable Coach Game Plan Notes */}
-                <section className="panel scout-section">
-                  <div className="scout-sec-head">
-                    <h3>Coach Bench Notes</h3>
-                    <button type="button" className="link no-print" onClick={() => void handleResetNotes()}>
-                      Reset to auto bullets
-                    </button>
-                  </div>
-                  <ul className="scout-notes-list">
-                    {active.notes.map((n, i) => (
-                      <li key={i}>
-                        <span>{noteWithOurName(n, nameOf)}</span>
-                        <button
-                          type="button"
-                          className="bare square no-print"
-                          aria-label="Remove note"
-                          onClick={() => void handleRemoveNote(n)}
-                        >
-                          <Icon name="close" size={16} />
+                  {/* 3. Top Hitters & Attack Routes */}
+                  <section className="panel scout-section">
+                    <div className="scout-sec-head">
+                      <div>
+                        <h3>Top Hitters &amp; Attack Routes</h3>
+                        <p className="quiet">Click any column to sort · click a hitter or set call to open its heat map</p>
+                      </div>
+                      {active.setTypes.length > 0 && (
+                        <button type="button" className="link no-print" onClick={() => setRenaming(true)}>
+                          Rename set calls
                         </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="scout-note-add no-print">
-                    <input
-                      type="text"
-                      value={newNote}
-                      maxLength={NOTE_LENGTH}
-                      placeholder="Add a game-plan point for the bench…"
-                      onChange={(e) => setNewNote(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && void handleAddNote()}
+                      )}
+                    </div>
+                    <div className="scout-table-wrap">
+                      <table className="scout-table">
+                        <thead>
+                          <tr>
+                            <SortHead label="Player" col="player" sort={hitterSort} onSort={setHitterSort} defaultDesc={false} />
+                            <SortHead label="Role" col="role" sort={hitterSort} onSort={setHitterSort} defaultDesc={false} />
+                            <SortHead label="Att" col="att" sort={hitterSort} onSort={setHitterSort} num />
+                            <SortHead label="Kills" col="kills" sort={hitterSort} onSort={setHitterSort} num />
+                            <SortHead label="Kill%" col="killPct" sort={hitterSort} onSort={setHitterSort} num />
+                            <SortHead label="Eff" col="eff" sort={hitterSort} onSort={setHitterSort} />
+                            <SortHead label="Err%" col="errPct" sort={hitterSort} onSort={setHitterSort} num />
+                            <SortHead label="Blk%" col="blkPct" sort={hitterSort} onSort={setHitterSort} num />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sortedHitters.slice(0, 8).map((p) => {
+                            const shotName = findShotPlayer(p.name, attackShotPlayers)
+                            const volPct = Math.round((p.attack.attempts / maxHitterAtt) * 100)
+                            return (
+                              <tr key={p.id}>
+                                <td>
+                                  {shotName ? (
+                                    <button type="button" className="scout-jump" onClick={() => jumpToAttackMap({ player: shotName })}>
+                                      <b>#{jersey(p)} {p.name}</b>
+                                    </button>
+                                  ) : (
+                                    <b>#{jersey(p)} {p.name}</b>
+                                  )}
+                                  {gone.has(p.id) && <Gone />}
+                                  {heightYear(p)}
+                                </td>
+                                <td><span className="scout-role-chip">{p.role.slice(0, 3)}</span></td>
+                                <td className="num">
+                                  <div className="scout-vol-cell">
+                                    <span>{p.attack.attempts}</span>
+                                    <span className="scout-vol-track" aria-hidden="true"><i style={{ width: `${volPct}%` }} /></span>
+                                  </div>
+                                </td>
+                                <td className="num">{p.attack.kills}</td>
+                                <td className="num">{fmtPct(p.attack.killPct, 1)}</td>
+                                <td>
+                                  <div className="scout-val-viz">
+                                    <b className={(p.attack.eff ?? 0) >= 0.25 ? 'num-bad' : (p.attack.eff ?? 0) <= 0.1 ? 'num-good' : ''}>
+                                      {fmtEff(p.attack.eff)}
+                                    </b>
+                                    <EffBar value={p.attack.eff} />
+                                  </div>
+                                </td>
+                                <td className="num">{fmtPct(p.attack.errorPct, 0)}</td>
+                                <td className="num">{fmtPct(p.attack.blockedPct, 0)}</td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <NewPlayers players={newFor('hit', rosterChange?.fresh ?? [])} />
+                    {active.setTypes.length > 0 && (
+                      <div className="scout-routes-block">
+                        <span className="scout-routes-label">Attack routes</span>
+                        <div className="scout-set-pills">
+                          {active.setTypes.slice(0, 6).map((s) => {
+                            const share = Math.round((s.attempts / totalSetAtt) * 100)
+                            return (
+                              <button
+                                key={s.name}
+                                type="button"
+                                className="scout-pill scout-pill-btn"
+                                title={`Open ${nameOf(s.name)} attack heat map`}
+                                onClick={() => jumpToAttackMap({ setCall: s.name })}
+                              >
+                                <span className="scout-pill-fill" style={{ width: `${Math.max(8, share)}%` }} aria-hidden="true" />
+                                <b>{nameOf(s.name)}</b>
+                                <span>{s.attempts} ({fmtEff(s.eff)})</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </section>
+
+                  {/* 4. Opponent Servers */}
+                  {serverRows.length > 0 && (
+                    <section className="panel scout-section" aria-label="Opponent servers">
+                      <div className="scout-sec-head">
+                        <div>
+                          <h3>Opponent Servers</h3>
+                          <p className="quiet">Serve type, pressure, and opponent pass impact · click any server for serve heat map</p>
+                        </div>
+                        <button type="button" className="link no-print" onClick={() => jumpToServeMap()}>
+                          Serve heat maps →
+                        </button>
+                      </div>
+                      <div className="scout-table-wrap">
+                        <table className="scout-table">
+                          <thead>
+                            <tr>
+                              <SortHead label="Server" col="player" sort={serverSort} onSort={setServerSort} defaultDesc={false} />
+                              <SortHead label="Type" col="type" sort={serverSort} onSort={setServerSort} defaultDesc={false} />
+                              <SortHead label="Att" col="att" sort={serverSort} onSort={setServerSort} num />
+                              <SortHead label="Ace%" col="acePct" sort={serverSort} onSort={setServerSort} num />
+                              <SortHead label="Err%" col="errPct" sort={serverSort} onSort={setServerSort} num />
+                              <SortHead label="Opass%" col="opassPct" sort={serverSort} onSort={setServerSort} title="Overpass %" num />
+                              <SortHead label="PS%" col="psPct" sort={serverSort} onSort={setServerSort} title="Point scoring %" />
+                              <SortHead label="Opp GP%" col="oppGp" sort={serverSort} onSort={setServerSort} title="Opponent good pass % against this server (lower is tougher)" num />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sortedServers.slice(0, 12).map((s) => {
+                              const isGone = (s.playerId ? gone.has(s.playerId) : false) || chart(s.player).gone
+                              const num = s.playerId ? nowById.get(s.playerId)?.jersey ?? s.jersey : s.jersey
+                              const isSpin = /spin/i.test(s.serveType)
+                              return (
+                                <tr key={s.key}>
+                                  <td>
+                                    {s.chartPlayer ? (
+                                      <button type="button" className="scout-jump" onClick={() => jumpToServeMap(s.chartPlayer!, s.serveType)}>
+                                        <b>{num ? `#${num} ` : ''}{s.player}</b>
+                                      </button>
+                                    ) : (
+                                      <b>{num ? `#${num} ` : ''}{s.player}</b>
+                                    )}
+                                    {isGone && <Gone />}
+                                  </td>
+                                  <td>
+                                    <span className={`scout-srv-tag${isSpin ? ' spin' : ''}`}>{s.serveType}</span>
+                                    {s.speed && <small className="quiet"> {s.speed}</small>}
+                                  </td>
+                                  <td className="num">{s.attempts}</td>
+                                  <td className="num"><b>{fmtPct(s.acePct, 1)}</b></td>
+                                  <td className="num">{fmtPct(s.errorPct, 1)}</td>
+                                  <td className="num">{fmtPct(s.overpassPct, 1)}</td>
+                                  <td>
+                                    <div className="scout-val-viz">
+                                      <b className={(s.psPct ?? 0) >= 42 ? 'num-bad' : ''}>{fmtPct(s.psPct, 1)}</b>
+                                      {s.psPct !== null && (
+                                        <span className="scout-pctbar" aria-hidden="true">
+                                          <i className={(s.psPct ?? 0) >= 42 ? 'danger' : ''} style={{ width: `${Math.min(100, Math.max(4, s.psPct * 1.6))}%` }} />
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className={`num ${s.oppGoodPassPct !== null && s.oppGoodPassPct <= 40 ? 'num-bad' : ''}`}>
+                                    <b>{fmtPct(s.oppGoodPassPct, 1)}</b>
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  )}
+                </div>
+
+                {/* RIGHT TACTICAL RAIL (Zero Empty Squares) */}
+                <aside className="scout-rail">
+                  {/* 1. Live Interactive Court Preview */}
+                  <section className="panel scout-section">
+                    <div className="scout-sec-head">
+                      <h3>Court Preview</h3>
+                      <div className="segments no-print" role="group" aria-label="Preview skill">
+                        <button type="button" aria-pressed={previewSkill === 'attack'} onClick={() => setPreviewSkill('attack')}>
+                          Attacks
+                        </button>
+                        <button type="button" aria-pressed={previewSkill === 'serve'} onClick={() => setPreviewSkill('serve')}>
+                          Serves
+                        </button>
+                      </div>
+                    </div>
+                    <CourtHeatmap
+                      shots={previewShots}
+                      title={`${active.teamCode} ${previewSkill === 'attack' ? 'Attack' : 'Serve'} Landing Map`}
+                      compact
+                      defaultMode="heat"
+                      skill={previewSkill}
                     />
-                    <button type="button" onClick={() => void handleAddNote()}>Add</button>
-                  </div>
-                </section>
+                    {previewCallout && (
+                      <div className="scout-focus-box">
+                        <b>{previewSkill === 'attack' ? 'Defensive focus' : 'Serve focus'}</b>
+                        <p>{previewCallout}</p>
+                      </div>
+                    )}
+                    <div className="scout-card-cta no-print">
+                      <button
+                        type="button"
+                        onClick={() => (previewSkill === 'attack' ? jumpToAttackMap({}) : jumpToServeMap())}
+                      >
+                        Open full Heat Maps →
+                      </button>
+                    </div>
+                  </section>
+
+                  {/* 2. Unified Match Game Plan (Key Edges + Editable Bench Notes) */}
+                  <section className="panel scout-section" aria-label="Match game plan">
+                    <div className="scout-sec-head">
+                      <h3>Match Game Plan</h3>
+                      <button type="button" className="link no-print" onClick={() => void handleResetNotes()}>
+                        Reset auto
+                      </button>
+                    </div>
+                    <ul className="scout-plan-list">
+                      {active.notes.map((n, i) => {
+                        const formatted = noteWithOurName(n, nameOf)
+                        const sep = formatted.indexOf(' — ')
+                        const head = sep > 0 ? formatted.slice(0, sep) : null
+                        const body = sep > 0 ? formatted.slice(sep + 3) : formatted
+                        const match = head ? highlightByTitle.get(head) : undefined
+                        return (
+                          <li key={i} className={`scout-plan-item${match ? ` tone-${match.tone}` : ''}`}>
+                            <div className="scout-plan-body">
+                              {match && <span className={`badge ${match.tone}`}>{match.tag}</span>}
+                              {head && <h4>{head}</h4>}
+                              <p>{body}</p>
+                            </div>
+                            <button
+                              type="button"
+                              className="bare square no-print"
+                              aria-label="Remove note"
+                              onClick={() => void handleRemoveNote(n)}
+                            >
+                              <Icon name="close" size={15} />
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    <div className="scout-note-add no-print">
+                      <input
+                        type="text"
+                        value={newNote}
+                        maxLength={NOTE_LENGTH}
+                        placeholder="Add a game-plan point for the bench…"
+                        onChange={(e) => setNewNote(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && void handleAddNote()}
+                      />
+                      <button type="button" onClick={() => void handleAddNote()}>Add</button>
+                    </div>
+                  </section>
+
+                  {/* 3. Compact Roster Check */}
+                  <RosterCheck
+                    key={active.id}
+                    report={active}
+                    change={rosterChange}
+                    shared={member !== null}
+                    onSave={async (roster) => {
+                      await repository.saveOpponentRoster(active.id, roster)
+                      reload()
+                      syncNow()
+                    }}
+                  />
+
+                  {/* 4. Our Saved Lineups Matchup */}
+                  <section className="panel scout-section">
+                    <div className="scout-sec-head">
+                      <h3>Our Saved Lineups</h3>
+                      <a className="link no-print" href="#/lineups">Edit</a>
+                    </div>
+                    {(data?.lineups.length ?? 0) === 0 ? (
+                      <p className="quiet">
+                        No saved lineups yet. Build a 5-1 or 6-2 on <a href="#/lineups">Lineups</a> to compare here.
+                      </p>
+                    ) : (
+                      <ul className="scout-lineups">
+                        {data!.lineups.map((lu) => (
+                          <li key={lu.id}>
+                            <div>
+                              <b>{lu.name}</b> <span className="scout-pill">{lu.system}</span>
+                            </div>
+                            <p className="quiet">
+                              {Object.entries(lu.spots)
+                                .filter(([, pid]) => Boolean(pid))
+                                .map(([spot, pid]) => `${spot}: ${playerNames.get(pid!) ?? 'Player'}`)
+                                .join(' · ')}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                </aside>
               </div>
             )}
 
@@ -1107,7 +1273,11 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                       </label>
                     )}
 
-                    {skill === 'attack' && <button type="button" className="link no-print" onClick={() => setRenaming(true)}>Rename set calls</button>}
+                    {skill === 'attack' && (
+                      <button type="button" className="link no-print" onClick={() => setRenaming(true)}>
+                        Rename set calls
+                      </button>
+                    )}
 
                     <label className="scout-select">
                       <span>Outcome</span>
@@ -1161,6 +1331,31 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                         ))}
                     </ul>
 
+                    {skill === 'attack' && shotPlayers.length > 0 && (
+                      <div className="scout-sublist">
+                        <h3>Quick-Pick Hitter</h3>
+                        <div className="scout-quick-chips">
+                          <button
+                            type="button"
+                            className={`scout-chip${playerFilter === 'Team' ? ' on' : ''}`}
+                            onClick={() => { setPlayerFilter('Team'); setCategory('all') }}
+                          >
+                            Team
+                          </button>
+                          {shotPlayers.filter((n) => !chart(n).gone).slice(0, 8).map((name) => (
+                            <button
+                              key={name}
+                              type="button"
+                              className={`scout-chip${playerFilter === name ? ' on' : ''}`}
+                              onClick={() => { setPlayerFilter(name); setRotation('all'); setCategory('all') }}
+                            >
+                              {name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {skill === 'serve' && active.serveBreakdowns.length > 0 && (
                       <div className="scout-sublist">
                         <h3>Serve Types &amp; Speeds</h3>
@@ -1170,7 +1365,14 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                             .slice(0, 8)
                             .map((b, i) => (
                               <li key={i}>
-                                <b>{b.player}</b>{chart(b.player).gone && <Gone />} · {b.serveType} ({b.speed})
+                                <button
+                                  type="button"
+                                  className="scout-jump"
+                                  onClick={() => { setPlayerFilter(b.player); setCategory(b.serveType) }}
+                                >
+                                  <b>{b.player}</b>
+                                </button>
+                                {chart(b.player).gone && <Gone />} · {b.serveType} ({b.speed})
                                 <small>
                                   {b.attempts} att · {fmtPct(b.acePct)} ace · {fmtPct(b.errorPct)} err · {fmtPct(b.psPct)} PS%
                                 </small>
@@ -1186,13 +1388,28 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
 
             {/* TAB 3: FULL STATS & CONFERENCE TABLE */}
             {tab === 'tables' && (
-              <div className="scout-grid">
-                <section className="panel scout-section span-2">
+              <div className="scout-full-stack">
+                <section className="panel scout-section">
                   <div className="scout-sec-head">
-                    <h3>Full Roster Attacking &amp; Serving</h3>
-                    {fullSort && <button type="button" className="link" onClick={() => setFullSort(null)}>Reset order</button>}
+                    <div>
+                      <h3>Full Roster Attacking &amp; Serving</h3>
+                      {rosterChange && <p className="quiet">New players have no numbers in this report. Players who are gone sit at the bottom by default.</p>}
+                    </div>
+                    <div className="scout-full-tools">
+                      <div className="segments" role="group" aria-label="Columns">
+                        {([
+                          ['all', 'All'],
+                          ['attack', 'Attacking'],
+                          ['serve', 'Serving'],
+                        ] as const).map(([v, label]) => (
+                          <button key={v} type="button" aria-pressed={fullView === v} onClick={() => setFullView(v)}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      {fullSort && <button type="button" className="link" onClick={() => setFullSort(null)}>Reset order</button>}
+                    </div>
                   </div>
-                  {rosterChange && <p className="quiet">New players have no numbers in this report. Players who are gone are at the bottom by default.</p>}
                   <div className="scout-table-wrap">
                     <table className="scout-table">
                       <thead>
@@ -1205,21 +1422,29 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                             </>
                           )}
                           <SortHead label="Role" col="role" sort={fullSort} onSort={setFullSort} defaultDesc={false} />
-                          <SortHead label="Sets" col="sets" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Att" col="att" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Kills" col="kills" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Kill%" col="killPct" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Eff" col="eff" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="FB Eff" col="fbEff" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Tr Eff" col="trEff" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Err%" col="errPct" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Blk%" col="blkPct" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Srv Att" col="srvAtt" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Aces" col="aces" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Ace%" col="acePct" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Srv Err%" col="srvErrPct" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="PS%" col="psPct" sort={fullSort} onSort={setFullSort} />
-                          <SortHead label="Opp GP%" col="oppGp" sort={fullSort} onSort={setFullSort} />
+                          <SortHead label="Sets" col="sets" sort={fullSort} onSort={setFullSort} num />
+                          {fullView !== 'serve' && (
+                            <>
+                              <SortHead label="Att" col="att" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="Kills" col="kills" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="Kill%" col="killPct" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="Eff" col="eff" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="FB Eff" col="fbEff" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="Tr Eff" col="trEff" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="Err%" col="errPct" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="Blk%" col="blkPct" sort={fullSort} onSort={setFullSort} num />
+                            </>
+                          )}
+                          {fullView !== 'attack' && (
+                            <>
+                              <SortHead label="Srv Att" col="srvAtt" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="Aces" col="aces" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="Ace%" col="acePct" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="Srv Err%" col="srvErrPct" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="PS%" col="psPct" sort={fullSort} onSort={setFullSort} num />
+                              <SortHead label="Opp GP%" col="oppGp" sort={fullSort} onSort={setFullSort} num />
+                            </>
+                          )}
                         </tr>
                       </thead>
                       <tbody>
@@ -1232,7 +1457,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                                 <td>{p.height || '—'}</td>
                                 <td>{p.year || '—'}</td>
                                 <td><small>{p.position || '—'}</small></td>
-                                {Array.from({ length: 15 }, (_, i) => <td key={i}>—</td>)}
+                                {Array.from({ length: fullEmptyCols }, (_, i) => <td key={i} className="num">—</td>)}
                               </tr>
                             ))}
                           </>
@@ -1245,7 +1470,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                                 <td>{p.height || '—'}</td>
                                 <td>{p.year || '—'}</td>
                                 <td><small>{p.position || '—'}</small></td>
-                                {Array.from({ length: 15 }, (_, i) => <td key={i}>—</td>)}
+                                {Array.from({ length: fullEmptyCols }, (_, i) => <td key={i} className="num">—</td>)}
                               </tr>
                             ))}
                             {active.players.filter((p) => gone.has(p.id)).map(statRow)}
@@ -1257,22 +1482,22 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                 </section>
 
                 {active.conference.length > 0 && (
-                  <section className="panel scout-section span-2">
+                  <section className="panel scout-section">
                     <h3>Conference Comparison</h3>
                     <div className="scout-table-wrap">
                       <table className="scout-table">
                         <thead>
                           <tr>
                             <th>Team</th>
-                            <th>Kill%</th>
-                            <th>Eff</th>
-                            <th>FB Eff</th>
-                            <th>Tr Eff</th>
-                            <th>Blk%</th>
-                            <th>Pass Idx</th>
-                            <th>Spin GP%</th>
-                            <th>Float GP%</th>
-                            <th>FBSO%</th>
+                            <th className="num">Kill%</th>
+                            <th className="num">Eff</th>
+                            <th className="num">FB Eff</th>
+                            <th className="num">Tr Eff</th>
+                            <th className="num">Blk%</th>
+                            <th className="num">Pass Idx</th>
+                            <th className="num">Spin GP%</th>
+                            <th className="num">Float GP%</th>
+                            <th className="num">FBSO%</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1282,15 +1507,15 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                               className={c.team.toLowerCase() === active.teamCode.toLowerCase() ? 'row-focus' : ''}
                             >
                               <td><b>{c.team}</b></td>
-                              <td>{fmtPct(c.killPct, 1)}</td>
-                              <td><b>{fmtEff(c.eff)}</b></td>
-                              <td>{fmtEff(c.fbEff)}</td>
-                              <td>{fmtEff(c.transEff)}</td>
-                              <td>{fmtPct(c.blockedPct, 1)}</td>
-                              <td>{fmtIdx(c.passIndex)}</td>
-                              <td>{fmtPct(c.jumpGpPct, 1)}</td>
-                              <td>{fmtPct(c.jumpFloatGpPct, 1)}</td>
-                              <td>{fmtPct(c.fbsoPct, 1)}</td>
+                              <td className="num">{fmtPct(c.killPct, 1)}</td>
+                              <td className="num"><b>{fmtEff(c.eff)}</b></td>
+                              <td className="num">{fmtEff(c.fbEff)}</td>
+                              <td className="num">{fmtEff(c.transEff)}</td>
+                              <td className="num">{fmtPct(c.blockedPct, 1)}</td>
+                              <td className="num">{fmtIdx(c.passIndex)}</td>
+                              <td className="num">{fmtPct(c.jumpGpPct, 1)}</td>
+                              <td className="num">{fmtPct(c.jumpFloatGpPct, 1)}</td>
+                              <td className="num">{fmtPct(c.fbsoPct, 1)}</td>
                             </tr>
                           ))}
                         </tbody>

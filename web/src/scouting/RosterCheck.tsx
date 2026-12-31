@@ -66,12 +66,12 @@ export function RosterCheck({ report, change, shared, onSave }: {
   const [pasting, setPasting] = useState(false)
   const { roster } = report
   return (
-    <section className={`panel scout-section span-2${change ? '' : ' no-print'}`} aria-label="Roster changes">
+    <section className={`panel scout-section scout-roster-card${change ? '' : ' no-print'}`} aria-label="Roster changes">
       <div className="scout-sec-head">
-        <h3>{roster?.season ? `${roster.season} Roster` : 'Roster'}: Gone, New and Back</h3>
-        <button type="button" className={change ? 'link no-print' : ''} onClick={() => setPasting(true)}>{!change && <Icon name="plus" />}{change ? 'Update roster' : 'Add their roster'}</button>
+        <h3>{roster?.season ? `${roster.season} Roster` : 'Roster Check'}</h3>
+        <button type="button" className={change ? 'link no-print' : ''} onClick={() => setPasting(true)}>{!change && <Icon name="plus" />}{change ? 'Update' : 'Add their roster'}</button>
       </div>
-      {!change && <p className="quiet">The report only knows who played in those matches. Add {college(report)}’s current roster to see who left, who is new, and everyone’s height and year.</p>}
+      {!change && <p className="quiet">Paste {college(report)}’s current roster to flag who left, who is new, and height/class.</p>}
       {change && roster && (
         <>
           <div className="scout-roster">
@@ -91,7 +91,7 @@ export function RosterCheck({ report, change, shared, onSave }: {
               ))}</ul>
             </Group>
           </div>
-          <p className="quiet">Roster added {new Date(roster.savedAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}. New means not in the report, so they may have been on the team without playing. The game plan leaves out players who are gone.</p>
+          <p className="quiet scout-roster-foot">Added {new Date(roster.savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}. Gone players are left out of the game plan.</p>
         </>
       )}
       {pasting && <PasteSheet report={report} shared={shared} onSave={onSave} onClose={() => setPasting(false)} />}
