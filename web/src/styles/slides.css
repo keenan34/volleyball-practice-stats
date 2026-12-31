@@ -1,3 +1,4 @@
+.deck-frame { display: block; width: 100%; aspect-ratio: 16 / 10; max-height: 84vh; max-height: 84svh; border: 1px solid var(--row-line); border-radius: var(--radius-s); background: #fff; }
 .slides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .slide-stage {
   display: block; width: 100%; height: auto; min-height: 12rem; padding: 0; overflow: hidden;

@@ -208,10 +208,10 @@ test('a slideshow opens on its owner’s devices and nobody else’s', async ({ 
   await one.getByRole('link', { name: 'My slideshow' }).click()
   await expect(one.getByRole('heading', { name: 'No slideshow yet' })).toBeVisible()
   const pages = scoutingPdf()
-  await one.getByLabel('Slideshow PDF').setInputFiles({ name: 'wrong.pdf', mimeType: 'application/pdf', buffer: Buffer.from('hello') })
-  await expect(one.getByRole('alert')).toContainText('Choose a PDF file.')
+  await one.getByLabel('Slideshow file').setInputFiles({ name: 'wrong.pdf', mimeType: 'application/pdf', buffer: Buffer.from('hello') })
+  await expect(one.getByRole('alert')).toContainText('Choose a PDF or a web page')
   // Padded past one piece, so putting the pieces back together is tested too.
-  await one.getByLabel('Slideshow PDF').setInputFiles({ name: 'deck.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([pages, Buffer.from(`\n%${'x'.repeat(1_000_000)}\n`), pages.subarray(pages.lastIndexOf('startxref'))]) })
+  await one.getByLabel('Slideshow file').setInputFiles({ name: 'deck.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([pages, Buffer.from(`\n%${'x'.repeat(1_000_000)}\n`), pages.subarray(pages.lastIndexOf('startxref'))]) })
   await expect(one.locator('canvas[data-page="1"]')).toBeVisible({ timeout: 20_000 })
   const two = await device(browser, ADMIN)
   await synced(two)
@@ -225,6 +225,13 @@ test('a slideshow opens on its owner’s devices and nobody else’s', async ({ 
   await expect(two.locator('canvas[data-page="2"]')).toBeVisible()
   await two.keyboard.press('ArrowLeft')
   await expect(two.locator('canvas[data-page="1"]')).toBeVisible()
+  // A web page keeps its own buttons, and cannot reach the app.
+  const deck = `<!doctype html><button onclick="this.textContent = 'Second'">First</button><p></p><script>try { document.querySelector('p').textContent = localStorage.length } catch { document.querySelector('p').textContent = 'alone' }</script>`
+  await two.getByLabel('Slideshow file').setInputFiles({ name: 'deck.html', mimeType: 'text/html', buffer: Buffer.from(deck) })
+  const inside = two.frameLocator('iframe[title=Slideshow]')
+  await inside.getByRole('button', { name: 'First' }).click({ timeout: 20_000 })
+  await expect(inside.getByRole('button', { name: 'Second' })).toBeVisible()
+  await expect(inside.locator('p')).toHaveText('alone')
   const coach = await device(browser, COACH)
   await synced(coach)
   await coach.goto('/#/slides')

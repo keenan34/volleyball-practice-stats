@@ -3,7 +3,7 @@ import {
   browserLocalPersistence, browserPopupRedirectResolver, connectAuthEmulator, getRedirectResult, GoogleAuthProvider,
   indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, signInWithCredential, signInWithRedirect, signOut,
 } from 'firebase/auth'
-import { joinPdf, MAX_PARTS } from '../slides/parts'
+import { joinSlides, MAX_PARTS } from '../slides/parts'
 import {
   Bytes, collection, connectFirestoreEmulator, deleteDoc, doc, FirestoreError, getDoc, getDocs, getFirestore, orderBy, query,
   runTransaction, serverTimestamp, setDoc, Timestamp, where, writeBatch, type DocumentData,
@@ -113,12 +113,12 @@ async function mySlides() {
 /** A few megabytes can take a while on gym Wi-Fi. */
 const SLIDES_WAIT = 120_000
 
-export async function mySlideshow(): Promise<{ pdf: Uint8Array; savedAt: string } | null> {
+export async function mySlideshow(): Promise<{ file: Uint8Array; savedAt: string } | null> {
   const mine = await mySlides()
   const { docs } = await call(() => getDocs(mine), SLIDES_WAIT)
   if (docs.length === 0) return null
   const parts = docs.sort((a, b) => a.id.localeCompare(b.id)).map((d) => d.data())
-  return { pdf: joinPdf(parts.map((p) => (p.data as Bytes).toUint8Array())), savedAt: packTime(parts[0]!.updatedAt as Timestamp) }
+  return { file: joinSlides(parts.map((p) => (p.data as Bytes).toUint8Array())), savedAt: packTime(parts[0]!.updatedAt as Timestamp) }
 }
 
 /** Saved all at once, so two versions are never mixed. */

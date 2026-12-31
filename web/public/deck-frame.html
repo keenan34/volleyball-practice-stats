@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Slideshow</title></head>
+<body>
+<script>
+// My slideshow shows an uploaded web page in here. The sandbox and the headers in firebase.json keep it away from the app and the internet.
+if (parent !== window) {
+  addEventListener('message', (e) => {
+    if (e.source !== parent || typeof e.data !== 'string') return
+    document.open()
+    document.write(e.data)
+    document.close()
+  })
+  parent.postMessage('deck-ready', '*')
+}
+</script>
+</body>
+</html>

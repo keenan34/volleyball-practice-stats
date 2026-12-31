@@ -35,9 +35,9 @@ export default defineConfig({
       workbox: {
         // Only the Latin fonts are stored offline. The others load if a name needs them.
         globPatterns: ['**/*.{js,css,html,png,svg}', '**/*-latin-wght*.woff2', '**/*-latin-ext-wght*.woff2'],
-        globIgnores: ['link-preview.png'], // Only other apps read it.
+        globIgnores: ['link-preview.png', 'deck-frame.html'], // Only other apps read the first. The second needs its own headers from the server.
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/deck-frame/],
         cleanupOutdatedCaches: true,
         skipWaiting: false,
         clientsClaim: false,
