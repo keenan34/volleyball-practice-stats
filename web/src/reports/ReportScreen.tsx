@@ -9,6 +9,7 @@ import { overviewCsv, overviewFilename } from '../exports/overviewCsv'
 import { saveFile } from '../exports/saveFile'
 import { statsCsv, statsFilename } from '../exports/statsCsv'
 import { reportCsv, summaryFilename } from '../exports/summaryCsv'
+import type { Role } from '../lineups/rotation'
 import type { PracticeRepository } from '../storage/types'
 import { SKILLS, type Skill } from './board'
 import { columnsFor, NEEDS, SHORT, sortPlayers, type Sort } from './columns'
@@ -18,7 +19,7 @@ import { useRange } from './Filters'
 import { writeFilter } from './passing'
 import { Profile } from './Profile'
 import { PhoneList, RankingTable, rule, type Display } from './Rankings'
-import { buildReport, searchPlayers, teamReps } from './reportModel'
+import { buildReport, filterByPosition, filterHistoryStats, positionsIn, searchPlayers, teamReps } from './reportModel'
 import { openGuide } from './ScoringGuide'
 import { SkillDetail } from './SkillDetail'
 import { statRows, VIEWS, type ReportView } from './stats'
@@ -40,8 +41,8 @@ const DISPLAY_KEY = 'lfc-table-display'
 const savedDisplay = (): Display => DISPLAYS.find((d) => d.value === localStorage.getItem(DISPLAY_KEY))?.value ?? 'rank'
 
 /** Kept while the app is open, so coming back from a player lands on the same list. */
-const kept: { search: string; selected: string | null; sort: Partial<Record<ReportView, Sort>>; court: boolean; lead: 'topspin' | 'float' } = {
-  search: '', selected: null, sort: {}, court: false, lead: 'topspin',
+const kept: { search: string; position: Role | ''; selected: string | null; sort: Partial<Record<ReportView, Sort>>; court: boolean; lead: 'topspin' | 'float' } = {
+  search: '', position: '', selected: null, sort: {}, court: false, lead: 'topspin',
 }
 function useKept<K extends keyof typeof kept>(key: K) {
   const [value, set] = useState(kept[key])
@@ -56,6 +57,7 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
   const model = useMemo(() => (report ? buildReport(report, filter) : null), [report, filter])
   const range = useRange('/reports', { ...filter, serveType: view === 'passing' ? filter.serveType : null }, report?.sessions ?? [], view === 'passing' ? {} : { view })
   const [search, setSearch] = useKept('search')
+  const [position, setPosition] = useKept('position')
   const [selected, setSelected] = useKept('selected')
   const [sorts, setSorts] = useKept('sort')
   const [court, setCourt] = useKept('court')
@@ -90,7 +92,8 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
   const sort = sorts[view] && [...columns.map((c) => c.id), 'player', NEEDS].includes(sorts[view].id) ? sorts[view] : { id: view === 'players' ? 'player' : view === 'passing' ? filter.serveType ?? 'topspin' : view, first: true }
   const setSort = (next: Sort) => setSorts({ ...sorts, [view]: next })
   const inView = model.roster.filter((p) => (view === 'players' ? true : view === 'passing' ? p.passing : p.metrics[view].entry))
-  const shown = sortPlayers(searchPlayers(inView, search), columns, sort, model)
+  const positions = positionsIn(model.roster)
+  const shown = sortPlayers(searchPlayers(filterByPosition(inView, position), search), columns, sort, model)
   const current = shown.find((p) => p.id === selected) ?? shown[0] ?? null
   const title = view === 'players' ? 'Player rankings' : VIEWS.find((v) => v.view === view)!.label
   const pool = Object.fromEntries(SKILLS.map(({ skill }) => [skill, { ranked: model.boards[skill].ranked.length, hasTarget: model.boards[skill].hasTarget }])) as Record<Skill, { ranked: number; hasTarget: boolean }>
@@ -121,7 +124,7 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
     try {
       const [name, text] = view === 'players' ? [overviewFilename(), overviewCsv(model.roster)]
         : view === 'passing' ? [summaryFilename(null), reportCsv(report.chosen, report.bundles, filter.serveType)]
-          : [statsFilename(view), statsCsv(view, statRows(model.hasTotals ? report.history : null, report.players, view))]
+          : [statsFilename(view), statsCsv(view, statRows(filterHistoryStats(report.history, report.chosen, filter), report.players, view))]
       const result = await saveFile(name, text)
       setNote(result === 'cancelled' ? { text: 'Export cancelled.', bad: true } : { text: `Exported ${name}` })
     } catch (e) {
@@ -191,6 +194,12 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
               {!phone && colorKey}
               <div className="tools-end">
                 {view === 'passing' && range.serve}
+                {!showCourt && positions.length > 0 && (
+                  <select className="pos-filter" aria-label="Position" value={position} onChange={(e) => setPosition(e.target.value as Role | '')}>
+                    <option value="">All pos.</option>
+                    {positions.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                  </select>
+                )}
                 {!showCourt && (
                   <>
                     {phone && <button className="square" aria-label="Search" aria-expanded={searching} onClick={() => { setSearch(''); setSearching(!searching) }}><Icon name="search" /></button>}
@@ -208,7 +217,10 @@ export function ReportScreen({ repository, query, view }: { repository: Practice
                 <Court board={model.boards[focus]} query={writeFilter(filter)} />
               </div>
             ) : shown.length === 0 ? (
-              <div className="empty"><h3>No matching players</h3><button onClick={() => setSearch('')}>Clear search</button></div>
+              <div className="empty">
+                <h3>No matching players</h3>
+                <button onClick={() => { setSearch(''); setPosition('') }}>{search && position ? 'Clear filters' : position ? 'All positions' : 'Clear search'}</button>
+              </div>
             ) : phone ? <PhoneList {...list} /> : <RankingTable {...list} />}
             <div className="matrix-foot">
               <button className="link" onClick={openGuide}>Scoring guide</button>

@@ -45,6 +45,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
   )
   const [opened, setOpened] = useState<Opened | null>(null)
   const [separate, setSeparate] = useState(false)
+  const [undatedDate, setUndatedDate] = useState('')
   const [note, setNote] = useState<Said>(null)
   const [removing, setRemoving] = useState(false)
   const players = (data?.players ?? []).filter((p) => p.active)
@@ -60,6 +61,7 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
       const names = [...new Set([...book.totals, ...book.stats].map((t) => t.name))]
       const jerseys = [...new Set(book.grades.map((g) => g.jersey))]
       setSeparate(false)
+      setUndatedDate('')
       setOpened({
         fileName: file.name,
         book,
@@ -79,8 +81,9 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
     if (duplicates(book, matches)) return { problem: 'Two names or two numbers are matched to the same player.' }
     const bad = misfits(book, matches)
     const included = !separate && bad.length === 0
-    return { bad, included, history: buildHistory(book, matches, fileName, included) }
-  }, [opened, separate])
+    const assignDate = /^\d{4}-\d{2}-\d{2}$/.test(undatedDate) ? undatedDate : null
+    return { bad, included, history: buildHistory(book, matches, fileName, included, assignDate) }
+  }, [opened, separate, undatedDate])
 
   const save = async () => {
     if (!plan?.history) return
@@ -161,10 +164,24 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
                         )}
                       </>
                     )}
-                    <p data-testid="plan">
-                      {plan.history.reps.filter((r) => r.localDate).length} passing reps with dates and{' '}
-                      {total(plan.history) - plan.history.reps.filter((r) => r.localDate).length} without.
-                    </p>
+                    {(() => {
+                      const dated = plan.history.reps.filter((r) => r.localDate).length
+                        + plan.history.counts.filter((c) => c.localDate).reduce((n, c) => n + sum(c), 0)
+                      const without = total(plan.history) - dated
+                      return (
+                        <>
+                          <p data-testid="plan">
+                            {dated.toLocaleString('en-US')} passing reps with dates and {without.toLocaleString('en-US')} without.
+                          </p>
+                          {(without > 0 || plan.history.stats.length > 0 || undatedDate !== '') && (
+                            <label className="import-date">
+                              Date for undated stats &amp; reps (optional)
+                              <input type="date" value={undatedDate} onChange={(e) => setUndatedDate(e.target.value)} />
+                            </label>
+                          )}
+                        </>
+                      )
+                    })()}
                     {plan.history.stats.length > 0 && <p data-testid="stats-plan">{statText(plan.history.stats)}</p>}
                     {opened.book.issues.length > 0 && (
                       <>

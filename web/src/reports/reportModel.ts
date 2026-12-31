@@ -1,5 +1,6 @@
+import { rolesOf, type Role } from '../lineups/rotation'
 import type { ServeType } from '../scoring/scoring'
-import type { Availability, AvailabilityStatus } from '../storage/types'
+import type { Availability, AvailabilityStatus, History } from '../storage/types'
 import { buildBoard, isPassing, SKILLS, type Board, type BoardData, type Entry, type Skill } from './board'
 import { isAllPractices, passerRows, scoreSessions, type PasserRow, type ReportFilter, type Session } from './passing'
 import { statRows, type StatRow, type StatView } from './stats'
@@ -54,11 +55,24 @@ export function midrank(values: readonly number[], x: number): number {
 const perSkill = <T>(make: (skill: Skill) => T): Record<Skill, T> =>
   Object.fromEntries(SKILLS.map(({ skill }) => [skill, make(skill)])) as Record<Skill, T>
 
+export function filterHistoryStats(history: History | null, chosen: readonly Session[], filter: ReportFilter): History | null {
+  if (!history) return null
+  if (isAllPractices(filter)) return history
+  const dates = new Set(chosen.flatMap((s) => (s.localDate ? [s.localDate] : [])))
+  const stats = history.stats.filter((s) => {
+    if (!s.localDate) return false
+    if (filter.sessionId) return `excel-${s.localDate}` === filter.sessionId
+    if (filter.last) return dates.has(s.localDate)
+    return (!filter.from || s.localDate >= filter.from) && (!filter.to || s.localDate <= filter.to)
+  })
+  return stats.length > 0 ? { ...history, stats } : null
+}
+
 /** Everything the table, phone list, player panel and comparison show, so they can never disagree. */
 export function buildReport(data: BoardData & { availability?: readonly Availability[] }, filter: ReportFilter): ReportModel {
-  const hasTotals = isAllPractices(filter)
   const { chosen, players } = data
-  const history = hasTotals ? data.history : null
+  const history = filterHistoryStats(data.history, chosen, filter)
+  const hasTotals = history !== null && (isAllPractices(filter) || history.stats.length > 0)
   const boards = perSkill((skill) => buildBoard(skill, { ...data, history }))
   const pools = perSkill((skill) => boards[skill].ranked.map((e) => e.value))
   const percentile = (skill: Skill, value: number | null) =>
@@ -104,6 +118,21 @@ export const byNumber = (a: PlayerView, b: PlayerView): number =>
   Number(b.active) - Number(a.active) || numberOf(a) - numberOf(b) || a.name.localeCompare(b.name)
 
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+export const POSITIONS: readonly { value: Role; label: string }[] = [
+  { value: 'OH', label: 'OH' },
+  { value: 'OPP', label: 'OPP' },
+  { value: 'MB', label: 'MB' },
+  { value: 'S', label: 'S' },
+  { value: 'L', label: 'L/DS' },
+]
+
+export const positionsIn = (players: readonly PlayerView[]): { value: Role; label: string }[] =>
+  POSITIONS.filter((o) => players.some((p) => rolesOf(p.position).includes(o.value)))
+
+export const filterByPosition = (players: readonly PlayerView[], position: Role | ''): PlayerView[] =>
+  position ? players.filter((p) => rolesOf(p.position).includes(position)) : [...players]
+
 /** A name, part of one, or a whole number with or without #. Ranks never change, because they compare with the full team. */
 export function searchPlayers(players: readonly PlayerView[], query: string): PlayerView[] {
   const q = plain(query.trim())

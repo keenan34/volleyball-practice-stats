@@ -71,6 +71,21 @@ describe('matching and combining', () => {
   it('leaves out unmatched players', () => {
     expect(size(buildHistory(read(), { names: { Avery: 'a', Jo: null }, jerseys: { '4': 'a', '7': null } }, 'x', true))).toEqual([5, 5])
   })
+  it('assigns an optional date only to undated reps, counts and stats', () => {
+    const h = buildHistory(read(CURRENT, OLD, OTHER), { names: { Avery: 'a', Jo: 'j', 'Jo P': 'j' }, jerseys: MATCH.jerseys }, 'x', true, '2026-10-20')
+    expect(h.reps.filter((r) => r.localDate === '2026-10-06')).toHaveLength(5)
+    expect(h.reps.filter((r) => r.localDate === '2026-10-20')).toHaveLength(2)
+    expect(h.counts.every((c) => c.localDate === '2026-10-20')).toBe(true)
+    expect(h.stats.length).toBeGreaterThan(0)
+    expect(h.stats.every((s) => s.localDate === '2026-10-20')).toBe(true)
+    const sessions = buildSessions([], {
+      batch: { id: 'b', fileName: 'x', importedAt: '' },
+      reps: h.reps.map((r, i) => ({ ...r, id: `r${i}`, batchId: 'b' })),
+      counts: h.counts.map((c, i) => ({ ...c, id: `c${i}`, batchId: 'b' })),
+      stats: h.stats.map((s, i) => ({ ...s, id: `s${i}`, batchId: 'b' })),
+    }, PLAYERS)
+    expect(sessions.map((s) => s.localDate)).toEqual(['2026-10-06', '2026-10-20'])
+  })
 })
 
 it('reads a roster page or a plain list', () => {

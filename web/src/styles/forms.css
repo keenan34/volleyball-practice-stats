@@ -16,6 +16,7 @@ legend { padding: 0 0 0.4rem; font-weight: 700; }
 .file:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .restore { display: grid; gap: 1rem; justify-items: start; padding: 1rem; background: var(--band); border-radius: var(--radius-s); }
 .matches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); gap: 0.9rem; }
+.import-date { max-width: 16rem; }
 .issues { padding-left: 1.2rem; list-style: disc; display: grid; gap: 0.3rem; }
 .empty { display: grid; justify-items: center; gap: 0.6rem; padding: 3rem 1.25rem; text-align: center; color: var(--secondary); }
 .empty :is(h2, h3) { color: var(--ink); }

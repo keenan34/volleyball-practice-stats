@@ -80,7 +80,7 @@ export function buildSessions(
       s.counts.set(k, add(s.counts.get(k) ?? zero(), counts))
     }
     for (const r of history.reps) put(r.localDate, r.playerId, r.serveType, { ...zero(), [`n${r.grade}`]: 1 })
-    for (const c of history.counts) put(null, c.playerId, c.serveType, { n0: c.n0, n1: c.n1, n2: c.n2, n3: c.n3 })
+    for (const c of history.counts) put(c.localDate ?? null, c.playerId, c.serveType, { n0: c.n0, n1: c.n1, n2: c.n2, n3: c.n3 })
     sessions.push(...byDate.values())
   }
   // Undated reps come first because they cannot be placed on the calendar.

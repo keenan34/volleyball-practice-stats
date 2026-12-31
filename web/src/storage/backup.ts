@@ -54,9 +54,11 @@ const VALID: Record<(typeof TABLES)[number], (r: Row) => boolean> = {
     (r.localDate === null || (text(r.localDate) && /^\d{4}-\d{2}-\d{2}$/.test(r.localDate))) && text(r.sourceCell),
   historicalCounts: (r) =>
     text(r.batchId) && text(r.playerId) && isServeType(r.serveType) && text(r.sourceCell) &&
+    (r.localDate === undefined || r.localDate === null || (text(r.localDate) && /^\d{4}-\d{2}-\d{2}$/.test(r.localDate))) &&
     [r.n0, r.n1, r.n2, r.n3].every((n) => Number.isInteger(n) && (n as number) >= 0),
   historicalStats: (r) =>
     text(r.batchId) && text(r.playerId) && text(r.sourceCell) &&
+    (r.localDate === undefined || r.localDate === null || (text(r.localDate) && /^\d{4}-\d{2}-\d{2}$/.test(r.localDate))) &&
     (r.kind === 'attack' ? ['in', 'medium', 'out'].includes(r.context as string) : ['serve', 'short-court'].includes(r.kind as string) && r.context === null) &&
     [r.good, r.bad, r.total].every((n) => Number.isInteger(n) && (n as number) >= 0) &&
     (r.good as number) + (r.bad as number) <= (r.total as number),

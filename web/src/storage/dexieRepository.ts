@@ -317,6 +317,9 @@ export class DexiePracticeRepository implements PracticeRepository {
         throw new ValidationError('The import names a player who is not on the roster.')
       }
       if (reps.some((r) => !isGrade(r.grade))) throw new ValidationError('Grade must be 0, 1, 2 or 3.')
+      if ([...reps, ...counts, ...stats].some((r) => r.localDate !== undefined && r.localDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(r.localDate))) {
+        throw new ValidationError('The import has an invalid date.')
+      }
       if (counts.some((c) => [c.n0, c.n1, c.n2, c.n3].some((n) => !Number.isInteger(n) || n < 0))) {
         throw new ValidationError('The import has an invalid count.')
       }

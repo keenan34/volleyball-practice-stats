@@ -164,6 +164,7 @@ export interface HistoricalCount extends GradeCounts {
   batchId: string
   playerId: string
   serveType: ServeType
+  localDate?: string | null
   sourceCell: string
 }
 
@@ -181,6 +182,7 @@ export interface HistoricalStat {
   good: number
   bad: number
   total: number
+  localDate?: string | null
   sourceCell: string
 }
 export type StatInput = Omit<HistoricalStat, 'id' | 'batchId'>

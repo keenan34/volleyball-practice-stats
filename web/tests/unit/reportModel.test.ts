@@ -3,7 +3,7 @@ import { overviewCsv } from '../../src/exports/overviewCsv'
 import { buildBoard } from '../../src/reports/board'
 import { columnsFor, NEEDS, needsWork, sortPlayers } from '../../src/reports/columns'
 import { buildSessions, filterSessions, readFilter, standing, writeFilter } from '../../src/reports/passing'
-import { buildReport, midrank, MIN_POOL, searchPlayers, trend } from '../../src/reports/reportModel'
+import { buildReport, filterByPosition, filterHistoryStats, midrank, MIN_POOL, positionsIn, searchPlayers, trend } from '../../src/reports/reportModel'
 import { countGrades, metrics, type Grade } from '../../src/scoring/scoring'
 import { season } from '../fixtures/season'
 
@@ -58,6 +58,12 @@ describe('report model', () => {
     expect(one.sessions).toHaveLength(1)
     for (const p of one.roster) for (const s of ['attacking', 'serving', 'short-court'] as const) expect(p.metrics[s].evidence).toBe('missing')
   })
+  it('shows dated Excel stats only when the date filter includes their date', () => {
+    const dated = { batch: saved.importBatches[0]!, reps: [], counts: [], stats: saved.historicalStats.map((s) => ({ ...s, localDate: '2026-10-20' })) }
+    expect(filterHistoryStats(dated, sessions, readFilter('from=2026-10-01&to=2026-10-31'))?.stats).toHaveLength(saved.historicalStats.length)
+    expect(filterHistoryStats(dated, sessions, readFilter('from=2026-09-01&to=2026-09-30'))).toBeNull()
+    expect(filterHistoryStats(dated, sessions, readFilter('practice=excel-2026-10-20'))?.stats).toHaveLength(saved.historicalStats.length)
+  })
   it('takes the newest dated practices and keeps the range in the address', () => {
     expect(filterSessions(sessions, readFilter('last=5')).map((s) => s.id)).toEqual(sessions.filter((s) => s.localDate).slice(-5).map((s) => s.id))
     expect(readFilter(writeFilter(readFilter('last=5'))).last).toBe(5)
@@ -74,6 +80,14 @@ describe('finding and ordering players', () => {
     expect(found('#1')).toEqual(['Milo Hart'])
     expect(found('nobody')).toEqual([])
     expect(found(' ')).toHaveLength(17)
+  })
+  it('filters by position including multi-position players', () => {
+    expect(positionsIn(all.roster).map((p) => p.value)).toEqual(['OH', 'OPP', 'MB', 'S', 'L'])
+    const opp = filterByPosition(all.roster, 'OPP')
+    expect(opp.length).toBeGreaterThan(0)
+    expect(opp.every((p) => p.position?.includes('OPP'))).toBe(true)
+    expect(filterByPosition(all.roster, 'OH').some((p) => p.position === 'OH/OPP')).toBe(true)
+    expect(filterByPosition(all.roster, '')).toHaveLength(17)
   })
   it('keeps small samples and blanks last in both directions', () => {
     const columns = columnsFor('players', all, null)

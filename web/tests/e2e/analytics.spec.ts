@@ -22,6 +22,13 @@ test('sorts, searches and selects without losing the place', async ({ page }) =>
   await page.getByRole('searchbox').fill('nobody')
   await expect(rows).toHaveCount(0)
   await page.getByRole('searchbox').fill('')
+
+  await page.getByLabel('Position').selectOption('MB')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.first()).toContainText('MB')
+  await page.getByLabel('Position').selectOption('')
+  await expect(rows).toHaveCount(17)
+
   await page.getByRole('button', { name: /^Milo Hart #1/ }).click()
   await expect(page.locator('.rankings tbody tr.selected')).toContainText('Milo Hart')
 

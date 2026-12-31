@@ -264,25 +264,34 @@ export function duplicates(book: PassingWorkbook, m: Matches): boolean {
 
 /**
  * With `included`, stores the old grades plus whatever Stat Pass has beyond them.
- * Otherwise stores both tabs in full.
+ * Otherwise stores both tabs in full. An optional `undatedDate` assigns a date to reps and counts
+ * that had none in the workbook.
  */
-export function buildHistory(book: PassingWorkbook, m: Matches, fileName: string, included: boolean): HistoryInput {
+export function buildHistory(
+  book: PassingWorkbook,
+  m: Matches,
+  fileName: string,
+  included: boolean,
+  undatedDate: string | null = null,
+): HistoryInput {
   if (duplicates(book, m)) throw new ValidationError('Two names or two numbers are matched to the same player.')
   if (included && misfits(book, m).length > 0) throw new ValidationError('The old tab does not fit inside the Stat Pass totals.')
   const { old, current } = tally(book, m)
   const reps = book.grades.flatMap(({ jersey, ...g }) => {
     const playerId = m.jerseys[jersey]
-    return playerId ? [{ ...g, playerId }] : []
+    return playerId ? [{ ...g, localDate: g.localDate ?? undatedDate, playerId }] : []
   })
   const counts = [...current].flatMap(([k, t]) => {
     const before = included ? (old.get(k) ?? zero()) : zero()
     const left = zero()
     for (const n of KEYS) left[n] = t.counts[n] - before[n]
-    return sum(left) > 0 ? [{ playerId: k.split('/')[0]!, serveType: t.serveType, ...left, sourceCell: t.sourceCell }] : []
+    return sum(left) > 0
+      ? [{ playerId: k.split('/')[0]!, serveType: t.serveType, ...left, ...(undatedDate ? { localDate: undatedDate } : {}), sourceCell: t.sourceCell }]
+      : []
   })
   const stats = book.stats.flatMap(({ name, ...s }) => {
     const playerId = m.names[name]
-    return playerId ? [{ ...s, playerId }] : []
+    return playerId ? [{ ...s, ...(undatedDate ? { localDate: undatedDate } : {}), playerId }] : []
   })
   return { fileName, reps, counts, stats }
 }
