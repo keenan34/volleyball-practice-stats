@@ -1,0 +1,156 @@
+/* Opponent Scouting & Interactive Court Heat Maps */
+.scout-head-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+
+.scout-empty { padding: 1.5rem; }
+.scout-dropzone {
+  display: grid; justify-items: center; gap: 0.75rem; text-align: center;
+  padding: 2.5rem 1.25rem; border: 2px dashed var(--control); border-radius: var(--radius);
+  background: var(--band);
+}
+.scout-dropzone p { max-width: 54ch; }
+
+.scout-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+
+.scout-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
+}
+.scout-opponents { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.scout-opponents button { gap: 0.45rem; padding: 0.35rem 0.75rem; }
+.scout-opponents button span { font-weight: 500; opacity: 0.88; }
+
+.scout-hero { padding: 1.1rem 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.scout-hero-title { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.scout-hero-title h2 { font-size: 1.35rem; margin-top: 0.15rem; }
+.scout-code-pill {
+  display: inline-block; padding: 0.12rem 0.45rem; border-radius: 5px;
+  background: var(--nav); color: #fff; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em;
+}
+
+.scout-kpis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 0.75rem;
+  padding-top: 0.85rem; border-top: 1px solid var(--row-line);
+}
+.scout-kpis dt { font-size: 0.78rem; font-weight: 600; color: var(--secondary); text-transform: uppercase; letter-spacing: 0.03em; }
+.scout-kpis dd { font-size: 1.25rem; font-weight: 750; letter-spacing: -0.02em; margin-top: 0.1rem; }
+.scout-kpis small { color: var(--secondary); }
+
+.scout-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+.scout-section { padding: 1.1rem 1.2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; align-content: start; }
+.scout-section.span-2 { grid-column: 1 / -1; }
+.scout-sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+
+.scout-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 0.75rem; }
+.scout-highlight {
+  display: grid; gap: 0.35rem; align-content: start;
+  padding: 0.85rem; border-radius: var(--radius-s); border: 1px solid var(--line); background: var(--band);
+}
+.scout-highlight h4 { margin: 0; font-size: 0.96rem; line-height: 1.3; }
+.scout-highlight p { font-size: 0.86rem; color: var(--secondary); line-height: 1.42; }
+.scout-highlight .badge { justify-self: start; }
+
+.scout-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.scout-table { width: 100%; border-collapse: collapse; font-size: 0.87rem; }
+.scout-table th, .scout-table td { padding: 0.45rem 0.5rem; text-align: left; border-bottom: 1px solid var(--row-line); white-space: nowrap; }
+.scout-table th { font-size: 0.76rem; font-weight: 650; color: var(--secondary); text-transform: uppercase; letter-spacing: 0.025em; }
+.scout-table tr.row-weak { background: #fff4f5; }
+.scout-table tr.row-strong { background: #f2fbf7; }
+.scout-table tr.row-focus { background: var(--selected); }
+.scout-table .num-bad { color: var(--work-text); }
+.scout-table .num-good { color: var(--strong-text); }
+
+.tag-inline {
+  display: inline-block; margin-left: 0.4rem; padding: 0.08rem 0.35rem; border-radius: 4px;
+  font-size: 0.7rem; font-weight: 700; vertical-align: middle;
+}
+.tag-inline.low { background: var(--work-bg); color: var(--work-text); }
+.tag-inline.strong { background: var(--strong-bg); color: var(--strong-text); }
+.tag-inline.limited { background: var(--sample-bg); color: var(--sample-text); }
+
+.scout-set-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.scout-pill {
+  display: inline-flex; gap: 0.3rem; padding: 0.18rem 0.5rem; border-radius: 999px;
+  background: var(--band); border: 1px solid var(--line); font-size: 0.78rem;
+}
+
+/* Interactive Court Heat Map */
+.scout-court-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.scout-court-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
+.scout-court-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.scout-check { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.84rem; font-weight: 550; cursor: pointer; }
+
+.scout-check input { width: 20px; height: 20px; min-height: 0; margin: 0; }
+.scout-check span { white-space: nowrap; }
+
+.scout-court-stage {
+  position: relative; width: 100%; max-width: 460px; margin-inline: auto;
+  aspect-ratio: 128 / 120; border-radius: var(--radius-s); overflow: hidden;
+  border: 1px solid var(--line); background: #f8f8f9;
+}
+.scout-court-card.compact .scout-court-stage { max-width: 340px; }
+.scout-heat-canvas, .scout-court-svg {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+}
+/* No CSS blur: it made this page very slow in the iPad browser engine. The map is already smooth. */
+
+.scout-court-foot {
+  display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; justify-content: center;
+  font-size: 0.82rem; padding-top: 0.3rem;
+}
+.scout-stat-chip { display: inline-flex; align-items: center; gap: 0.32rem; }
+.scout-stat-chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.scout-stat-chip.kill i { background: #066748; }
+.scout-stat-chip.good i { background: #2f855a; }
+.scout-stat-chip.inplay i { background: #c98a00; border-radius: 2px; }
+.scout-stat-chip.error i { background: #d62d43; }
+
+.scout-card-cta { display: flex; justify-content: flex-end; }
+
+.scout-wrap .segments { flex-wrap: wrap; max-width: 100%; }
+.scout-opponents button { max-width: 100%; white-space: normal; }
+
+/* Heat Maps tab layout */
+.scout-heat-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+.scout-filters { padding: 0.9rem 1.1rem; }
+.scout-filter-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+.scout-select { display: grid; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; color: var(--secondary); }
+.scout-select select {
+  max-width: 100%;   min-height: 40px; padding: 0.35rem 0.65rem; border: 1px solid var(--control);
+  border-radius: var(--radius-s); background: var(--surface); color: var(--ink); font: inherit; font-size: 0.88rem;
+}
+
+.scout-heat-main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.9fr); gap: var(--gap); align-items: start; }
+.scout-zone-bars { display: grid; gap: 0.6rem; }
+.scout-zone-row { display: flex; justify-content: space-between; font-size: 0.86rem; margin-bottom: 0.2rem; }
+.scout-bar-track { height: 8px; border-radius: 999px; background: var(--row-line); overflow: hidden; }
+.scout-bar-track i { display: block; height: 100%; background: var(--red); border-radius: 999px; }
+
+.scout-sublist { padding-top: 0.75rem; border-top: 1px solid var(--row-line); display: grid; gap: 0.5rem; }
+.scout-sublist ul { display: grid; gap: 0.45rem; }
+.scout-sublist li { display: grid; gap: 0.1rem; font-size: 0.84rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--row-line); }
+.scout-sublist li small { color: var(--secondary); }
+
+.scout-lineups { display: grid; gap: 0.6rem; }
+.scout-lineups li { padding: 0.65rem 0.75rem; border-radius: var(--radius-s); background: var(--band); border: 1px solid var(--line); display: grid; gap: 0.2rem; }
+
+.scout-notes-list { display: grid; gap: 0.45rem; }
+.scout-notes-list li {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem;
+  padding: 0.5rem 0.65rem; border-radius: var(--radius-s); background: var(--band); font-size: 0.88rem; line-height: 1.4;
+}
+.scout-note-add { display: flex; gap: 0.5rem; }
+.scout-note-add input {
+  flex: 1; min-width: 0; min-height: 40px; padding: 0.4rem 0.7rem;
+  border: 1px solid var(--control); border-radius: var(--radius-s); font: inherit; font-size: 0.9rem;
+}
+
+@media (max-width: 56em) {
+  .scout-grid, .scout-heat-main { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media print {
+  .app-bar, .notices, .update, .status-line, .no-print, .scout-head-actions { display: none !important; }
+  body, .page { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+  .panel { border-color: #bbb !important; break-inside: avoid; }
+  .scout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .scout-section { padding: 0.65rem 0.75rem !important; }
+}

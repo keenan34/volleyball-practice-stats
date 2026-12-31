@@ -4,6 +4,14 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? 'local') },
+  build: {
+    rollupOptions: {
+      output: {
+        // The PDF reader's worker ends in .mjs, which the offline cache skips and some hosts serve with the wrong type.
+        assetFileNames: (file) => (file.names.some((n) => n.endsWith('.mjs')) ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]'),
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({

@@ -281,6 +281,7 @@ test('changes passers mid-drill without losing reps, and starts the next practic
   await page.reload()
   await expect(page.locator('.passer')).toHaveCount(2)
   await tap(page, 'Passer 12', 2)
+  await saved(page) // Review stays put while a rep is still being saved.
   await page.getByRole('button', { name: 'Review' }).click()
   await expect(page.getByTestId('team-total').first()).toContainText('2.50')
   await page.getByRole('button', { name: 'Finish practice' }).click()

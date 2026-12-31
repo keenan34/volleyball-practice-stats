@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie'
 import { isGrade, isServeType } from '../scoring/scoring'
 import { DETAIL_LENGTH, isDetail } from '../roster/details'
 import { isPhoto } from '../roster/photo'
+import type { ScoutingReport } from '../scouting/types'
 import { isLineup } from './lineupRules'
 import { settingsProblem } from './settings'
 import {
@@ -71,6 +72,7 @@ export class PracticeDatabase extends Dexie {
   historicalStats!: EntityTable<HistoricalStat, 'id'>
   lineups!: EntityTable<SavedLineup, 'id'>
   availability!: EntityTable<Availability, 'id'>
+  scoutingReports!: EntityTable<ScoutingReport, 'id'>
   outbox!: EntityTable<OutboxEntry, 'key'>
   bases!: EntityTable<BaseEntry, 'key'>
 
@@ -97,6 +99,8 @@ export class PracticeDatabase extends Dexie {
     })
     // Adds saved lineups and who can play.
     this.version(5).stores({ lineups: 'id', availability: 'id' })
+    // Adds device-local opponent scouting reports imported from VolleyMetrics PDFs.
+    this.version(6).stores({ scoutingReports: 'id, updatedAt' })
   }
 }
 
@@ -520,6 +524,27 @@ export class DexiePracticeRepository implements PracticeRepository {
       else await availability.put({ id: playerId, status, since: new Date().toISOString() })
       await this.touch(LINEUPS_KEY)
     })
+  }
+
+  async listScoutingReports(): Promise<ScoutingReport[]> {
+    const rows = await this.db.scoutingReports.toArray()
+    return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }
+
+  async saveScoutingReport(report: ScoutingReport): Promise<ScoutingReport> {
+    const saved: ScoutingReport = { ...report, updatedAt: new Date().toISOString() }
+    await this.db.scoutingReports.put(saved)
+    return saved
+  }
+
+  async updateScoutingNotes(id: string, notes: string[]): Promise<void> {
+    const existing = await this.db.scoutingReports.get(id)
+    if (!existing) throw new ValidationError('That scouting report no longer exists.')
+    await this.db.scoutingReports.update(id, { notes, updatedAt: new Date().toISOString() })
+  }
+
+  async deleteScoutingReport(id: string): Promise<void> {
+    await this.db.scoutingReports.delete(id)
   }
 
   async exportData(): Promise<BackupData> {
