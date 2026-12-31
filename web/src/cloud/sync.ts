@@ -1,5 +1,6 @@
 import { parseBackup, serializeBackup } from '../storage/backup'
 import { LINEUPS_KEY, practiceKey, type BaseEntry, type DexiePracticeRepository } from '../storage/dexieRepository'
+import { isScoutingKey, mergeScouting, packReport, unpackReport, type ScoutingData } from '../scouting/sharing'
 import type { BackupData } from '../storage/types'
 import { mergeHistory, mergeLineups, mergePractice, mergeRoster, same } from './merge'
 import { areaOf, Offline, type CloudArea, type CloudDoc, type CloudStore, type HistoryData, type LineupData, type PracticeData, type RosterData } from './types'
@@ -47,11 +48,13 @@ export class SyncEngine {
     await this.pull('docs', result)
     // One document the server refuses must not hold up the others.
     let failure: unknown
-    try {
-      await this.pull('plans', result)
-    } catch (e) {
-      if (e instanceof Offline) throw e
-      failure = e
+    for (const area of ['plans', 'scouting'] as const) {
+      try {
+        await this.pull(area, result)
+      } catch (e) {
+        if (e instanceof Offline) throw e
+        failure ??= e
+      }
     }
     for (const { key } of await this.db.outbox.toArray()) {
       try {
@@ -139,8 +142,12 @@ export class SyncEngine {
   }
 
   /** The device's copy, or null for a practice that is not here. */
-  private async read(key: string): Promise<PracticeData | RosterData | HistoryData | LineupData | null> {
+  private async read(key: string): Promise<PracticeData | RosterData | HistoryData | LineupData | ScoutingData | null> {
     const db = this.db
+    if (isScoutingKey(key)) {
+      const report = await db.scoutingReports.get(key)
+      return report ? plain(packReport(report)) : null
+    }
     return db.transaction('r', db.tables, async () => {
       if (key === 'roster') return plain({ team: (await db.teams.toArray())[0]!, players: await db.players.toArray() })
       if (key === 'history') {
@@ -190,6 +197,13 @@ export class SyncEngine {
       await db.availability.bulkAdd(availability)
       return
     }
+    if (isScoutingKey(key)) {
+      if (value === null) return db.scoutingReports.delete(key)
+      const report = unpackReport(value as ScoutingData)
+      if (report.id !== key) throw new Error('The server sent a scouting report under the wrong name.')
+      await db.scoutingReports.put(report)
+      return
+    }
     const id = idOf(key)!
     const old = await db.drills.where('practiceId').equals(id).primaryKeys()
     await db.changes.where('drillId').anyOf(old).delete()
@@ -211,6 +225,7 @@ function combine(key: string, base: unknown, mine: unknown, theirs: unknown): un
   if (key === 'roster') return mergeRoster(base as RosterData | null, mine as RosterData, theirs as RosterData)
   if (key === 'history') return mergeHistory(base as HistoryData | null, mine as HistoryData, theirs as HistoryData)
   if (key === LINEUPS_KEY) return mergeLineups(base as LineupData | null, mine as LineupData, theirs as LineupData)
+  if (isScoutingKey(key)) return mergeScouting(base as ScoutingData | null, mine as ScoutingData, theirs as ScoutingData)
   return mergePractice(base as PracticeData | null, mine as PracticeData, theirs as PracticeData)
 }
 

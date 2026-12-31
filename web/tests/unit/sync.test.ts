@@ -4,6 +4,7 @@ import { SyncEngine, type WhenIdle } from '../../src/cloud/sync'
 import { areaOf, Offline, type CloudArea, type CloudDoc, type CloudStore } from '../../src/cloud/types'
 import type { Grade } from '../../src/scoring/scoring'
 import { DexiePracticeRepository, practiceKey } from '../../src/storage/dexieRepository'
+import { syntheticReport } from '../fixtures/scoutingReport'
 
 /** Behaves like Firestore: versions, a server clock, and refusal of stale saves. */
 class FakeServer implements CloudStore {
@@ -152,6 +153,36 @@ describe('sync', () => {
       expect(await d.repo.listAvailability()).toMatchObject([{ id: player.id, status: 'out' }])
       expect(await d.engine.pending()).toBe(0)
     }
+  })
+  it('shares an opponent with every device, and combines two coaches’ notes', async () => {
+    const shot = { skill: 'attack' as const, player: 'Team', category: 'Go', phase: 'all' as const, rotation: null, x1: 90, y1: 45, x2: 15.5, y2: 85, outcome: 'kill' as const }
+    const report = { ...syntheticReport(), shots: [shot], notes: ['One', 'Two'] }
+    await a.repo.saveScoutingReport(report)
+    await a.sync()
+    expect((await b.sync()).changed).toBe(true)
+    expect(await b.repo.listScoutingReports()).toMatchObject([{ teamName: 'Northside College', shots: [shot], notes: ['One', 'Two'] }])
+    await a.repo.changeScoutingNotes(report.id, (n) => [...n, 'From A'])
+    await b.repo.changeScoutingNotes(report.id, (n) => [...n.filter((x) => x !== 'One'), 'From B'])
+    // A newer import on one device keeps the notes from both.
+    await b.repo.saveScoutingReport({ ...report, importedAt: '2026-06-01T00:00:00.000Z', matchCount: 20, notes: ['Automatic'] })
+    for (const d of [a, b, a]) await d.sync()
+    for (const d of [a, b]) {
+      expect(await d.repo.listScoutingReports()).toMatchObject([{ matchCount: 20 }])
+      expect((await d.repo.listScoutingReports())[0]!.notes.sort()).toEqual(['From A', 'From B', 'Two'])
+      expect(await d.engine.pending()).toBe(0)
+    }
+    const puts = server.puts
+    for (const d of [a, b]) await d.sync()
+    expect(server.puts).toBe(puts)
+    await a.repo.deleteScoutingReport(report.id)
+    await a.sync()
+    await b.sync()
+    expect(await b.repo.listScoutingReports()).toEqual([])
+    // Importing it again brings it back everywhere.
+    await b.repo.saveScoutingReport(report)
+    await b.sync()
+    await a.sync()
+    expect(await a.repo.listScoutingReports()).toHaveLength(1)
   })
   it('finds lineups older than the newest practice, as an updated device must', async () => {
     await a.repo.saveLineup({ id: 'one', name: 'One', system: '5-1', spots: {} })

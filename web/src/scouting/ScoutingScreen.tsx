@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../app/Icon'
-import { useLoad } from '../app/hooks'
+import { message, useLoad } from '../app/hooks'
 import { Confirm, Page } from '../app/ui'
+import { TEAM_DATA_EVENT, useTeam } from '../cloud/session'
 import type { DexiePracticeRepository } from '../storage/dexieRepository'
 import { CourtHeatmap } from './CourtHeatmap'
 import {
@@ -16,6 +17,7 @@ import {
   rotationRank,
 } from './insights'
 import { parseVolleyMetricsPdf } from './pdfParser'
+import { NOTE_LENGTH } from './sharing'
 import type { ScoutingReport, ShotOutcome, ShotPhase, ShotSkill } from './types'
 
 type SubTab = 'scout' | 'heatmaps' | 'tables'
@@ -32,6 +34,12 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     }, [repository]),
   )
 
+  const { member, canManage, syncNow } = useTeam()
+  // Another coach's import or note appears without leaving the screen.
+  useEffect(() => {
+    addEventListener(TEAM_DATA_EVENT, reload)
+    return () => removeEventListener(TEAM_DATA_EVENT, reload)
+  }, [reload])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tab, setTab] = useState<SubTab>('scout')
   const [busy, setBusy] = useState(false)
@@ -54,6 +62,23 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     return reports.find((r) => r.id === selectedId) ?? reports[0]!
   }, [reports, selectedId])
 
+  // Keeps the same college on screen when another one arrives.
+  useEffect(() => {
+    if (active && selectedId === null) setSelectedId(active.id)
+  }, [active, selectedId])
+
+  /** Saves on this device, shows it, and sends it to the team. */
+  const change = async (run: () => Promise<unknown>) => {
+    try {
+      setUploadErr(null)
+      await run()
+    } catch (e) {
+      setUploadErr(message(e))
+    }
+    reload()
+    syncNow()
+  }
+
   const resetFilters = (nextSkill: ShotSkill = 'attack') => {
     setSkill(nextSkill)
     setPlayerFilter(nextSkill === 'attack' ? 'Team' : 'all')
@@ -74,16 +99,11 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
     try {
       const buffer = await file.arrayBuffer()
       const parsed = await parseVolleyMetricsPdf(buffer, file.name)
-      // Read what is saved now, because the list on screen may still be loading.
-      const existing = (await repository.listScoutingReports()).find((r) => r.id === parsed.id)
-      const withNotes: ScoutingReport = {
-        ...parsed,
-        notes: existing && existing.notes.length > 0 ? existing.notes : defaultCoachNotes(parsed),
-      }
-      const saved = await repository.saveScoutingReport(withNotes)
+      const saved = await repository.saveScoutingReport({ ...parsed, notes: defaultCoachNotes(parsed) })
       setSelectedId(saved.id)
       resetFilters('attack')
       reload()
+      syncNow()
     } catch (e) {
       setUploadErr(e instanceof Error ? e.message : 'Could not read that PDF.')
     } finally {
@@ -94,29 +114,24 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
 
   const handleAddNote = async () => {
     if (!active || !newNote.trim()) return
-    const next = [...active.notes, newNote.trim()]
-    await repository.updateScoutingNotes(active.id, next)
+    const note = newNote
     setNewNote('')
-    reload()
+    await change(() => repository.changeScoutingNotes(active.id, (notes) => [...notes, note]))
   }
 
-  const handleRemoveNote = async (idx: number) => {
+  const handleRemoveNote = async (note: string) => {
     if (!active) return
-    const next = active.notes.filter((_, i) => i !== idx)
-    await repository.updateScoutingNotes(active.id, next)
-    reload()
+    await change(() => repository.changeScoutingNotes(active.id, (notes) => notes.filter((n) => n !== note)))
   }
 
   const handleResetNotes = async () => {
     if (!active) return
-    await repository.updateScoutingNotes(active.id, defaultCoachNotes(active))
-    reload()
+    await change(() => repository.changeScoutingNotes(active.id, () => defaultCoachNotes(active)))
   }
 
   const handleDelete = async (id: string) => {
-    await repository.deleteScoutingReport(id)
     if (selectedId === id) setSelectedId(null)
-    reload()
+    await change(() => repository.deleteScoutingReport(id))
   }
 
   // Filter options derived from active report
@@ -232,7 +247,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
   return (
     <Page
       title="Opponent Scouting"
-      sub="Import a VolleyMetrics Full Tactical PDF to generate a 1-page coach scout and interactive court heat maps. Reports stay on this device and are not in backups."
+      sub={`Import a VolleyMetrics Full Tactical PDF for a 1-page scout and heat maps. ${member ? 'All staff see it on every device.' : 'It stays on this device and is not in backups.'}`}
       actions={
         <div className="scout-head-actions">
           <input
@@ -263,7 +278,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
       {removing && active && (
         <Confirm title={`Remove ${active.teamName}?`} action="Remove" onCancel={() => setRemoving(false)}
           onConfirm={() => { setRemoving(false); void handleDelete(active.id) }}>
-          <p>This deletes the report and its bench notes from this device. You can import the PDF again, but not the notes.</p>
+          <p>This deletes the report and its bench notes {member ? 'for all staff, on every device' : 'from this device'}. You can import the PDF again, but not the notes.</p>
         </Confirm>
       )}
       {uploadErr && <p className="alert" role="alert">{uploadErr}</p>}
@@ -282,7 +297,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
             <h2>Drop a VolleyMetrics Full Tactical PDF here</h2>
             <p className="quiet">
               In VolleyMetrics, go to <b>Reports → Full Tactical Report</b> for an opponent and download the PDF.
-              The app reads it on this device and does not upload it.
+              {member ? 'All staff will see the results. The PDF itself is not uploaded.' : 'The app reads it on this device and does not upload it.'}
             </p>
             <button type="button" className="primary" disabled={busy} onClick={() => fileInput.current?.click()}>
               {busy ? 'Reading PDF…' : 'Choose PDF file'}
@@ -336,14 +351,13 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                     {confRank && ` · #${confRank.rank} of ${confRank.total} conf. hitting eff`}
                   </p>
                 </div>
-                <button
+                {canManage && <button
                   type="button"
                   className="bare no-print"
-                  title="Remove this report from this device"
                   onClick={() => setRemoving(true)}
                 >
                   Remove
-                </button>
+                </button>}
               </div>
               <dl className="scout-kpis">
                 <div>
@@ -589,7 +603,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                           type="button"
                           className="bare square no-print"
                           aria-label="Remove note"
-                          onClick={() => void handleRemoveNote(i)}
+                          onClick={() => void handleRemoveNote(n)}
                         >
                           <Icon name="close" size={16} />
                         </button>
@@ -600,6 +614,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                     <input
                       type="text"
                       value={newNote}
+                      maxLength={NOTE_LENGTH}
                       placeholder="Add a game-plan point for the bench…"
                       onChange={(e) => setNewNote(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && void handleAddNote()}

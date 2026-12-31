@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
 import { describe, expect, it } from 'vitest'
 import { buildHighlights, computeZoneSummary, fmtEff } from '../../src/scouting/insights'
 import {
@@ -9,95 +10,10 @@ import {
   parseNum,
   parseScoringByRotation,
 } from '../../src/scouting/pdfParser'
-import type { CourtShot, ScoutingReport } from '../../src/scouting/types'
+import { packReport, scoutingId, unpackReport } from '../../src/scouting/sharing'
+import type { CourtShot } from '../../src/scouting/types'
 import { DexiePracticeRepository } from '../../src/storage/dexieRepository'
-
-const syntheticReport = (): ScoutingReport => ({
-  id: 'scout-demo',
-  teamName: 'Northside College',
-  teamCode: 'NSC',
-  matchCount: 10,
-  fileName: 'demo-tactical.pdf',
-  importedAt: '2026-01-10T00:00:00.000Z',
-  updatedAt: '2026-01-10T00:00:00.000Z',
-  matches: [{ opponent: 'East Tech', date: '01/05/2026', result: '3-1', sets: '(25-20)' }],
-  totals: {
-    setsPlayed: 36,
-    attackAttempts: 1000,
-    kills: 400,
-    killPct: 40,
-    attackEff: 0.24,
-    fbEff: 0.25,
-    transEff: 0.23,
-    attackErrorPct: 10,
-    blockedPct: 6,
-    serveAttempts: 800,
-    aces: 50,
-    serveErrorPct: 14,
-    pointScoringPct: 38,
-    oppGoodPassPct: 44,
-    receptionAttempts: 700,
-    passIndex: 2.3,
-    goodPassPct: 54,
-    errorAndOverpassPct: 11,
-    jumpGoodPassPct: 44,
-    jumpFloatGoodPassPct: 60,
-    fbsoPct: 44,
-    soPct: 60,
-    pointDiff: -12,
-  },
-  players: [
-    {
-      id: 'p1',
-      jersey: '10',
-      name: 'Alpha',
-      role: 'OUTSIDES',
-      points: 120,
-      setsPlayed: 36,
-      attack: { attempts: 300, kills: 130, killPct: 43.3, eff: 0.29, fbEff: 0.3, transEff: 0.28, errors: 25, errorPct: 8.3, blocked: 18, blockedPct: 6 },
-      serve: { attempts: 150, eff: -0.05, aces: 20, errors: 20, errorPct: 13.3, pointScoringPct: 44, oppGoodPassPct: 40 },
-      reception: { attempts: 180, index: 2.05, goodPasses: 80, goodPassPct: 44.4, errorAndOverpassPct: 15, jumpGoodPassPct: 36, jumpFloatGoodPassPct: 52, fbsoPct: 28 },
-      defense: { blocks: 12, digs: 55 },
-    },
-    {
-      id: 'p2',
-      jersey: '1',
-      name: 'Bravo',
-      role: 'LIBEROS',
-      points: 0,
-      setsPlayed: 36,
-      attack: { attempts: 0, kills: 0, killPct: null, eff: null, fbEff: null, transEff: null, errors: 0, errorPct: null, blocked: 0, blockedPct: null },
-      serve: { attempts: 0, eff: null, aces: 0, errors: 0, errorPct: null, pointScoringPct: null, oppGoodPassPct: null },
-      reception: { attempts: 240, index: 2.58, goodPasses: 155, goodPassPct: 64.6, errorAndOverpassPct: 5, jumpGoodPassPct: 60, jumpFloatGoodPassPct: 68, fbsoPct: 33 },
-      defense: { blocks: 0, digs: 110 },
-    },
-    {
-      id: 'p3',
-      jersey: '4',
-      name: 'Charlie',
-      role: 'SETTERS',
-      points: 45,
-      setsPlayed: 36,
-      attack: { attempts: 60, kills: 25, killPct: 41.7, eff: 0.35, fbEff: 0.35, transEff: 0.35, errors: 1, errorPct: 1.7, blocked: 3, blockedPct: 5 },
-      serve: { attempts: 180, eff: -0.02, aces: 8, errors: 10, errorPct: 5.6, pointScoringPct: 46, oppGoodPassPct: 50 },
-      reception: { attempts: 0, index: null, goodPasses: 0, goodPassPct: null, errorAndOverpassPct: null, jumpGoodPassPct: null, jumpFloatGoodPassPct: null, fbsoPct: null },
-      defense: { blocks: 10, digs: 70 },
-    },
-  ],
-  rotations: [
-    { rotation: 1, fbsoPct: 44, soPct: 60, modSoPct: 56, earnedSoPct: 52, fbpsPct: 24, psPct: 38, pointDiff: 4, fbsoAttempts: 80, fbsoEff: 0.22, transAttempts: 60, transEff: 0.2, dumpPct: null, dumpEff: null },
-    { rotation: 2, fbsoPct: 46, soPct: 62, modSoPct: 58, earnedSoPct: 54, fbpsPct: 25, psPct: 39, pointDiff: 10, fbsoAttempts: 80, fbsoEff: 0.25, transAttempts: 60, transEff: 0.21, dumpPct: null, dumpEff: null },
-    { rotation: 3, fbsoPct: 45, soPct: 61, modSoPct: 57, earnedSoPct: 53, fbpsPct: 24, psPct: 37, pointDiff: 2, fbsoAttempts: 80, fbsoEff: 0.23, transAttempts: 60, transEff: 0.2, dumpPct: null, dumpEff: null },
-    { rotation: 4, fbsoPct: 43, soPct: 59, modSoPct: 55, earnedSoPct: 51, fbpsPct: 23, psPct: 36, pointDiff: -2, fbsoAttempts: 80, fbsoEff: 0.21, transAttempts: 60, transEff: 0.18, dumpPct: 14, dumpEff: 0.35 },
-    { rotation: 5, fbsoPct: 50, soPct: 66, modSoPct: 62, earnedSoPct: 58, fbpsPct: 26, psPct: 40, pointDiff: 14, fbsoAttempts: 80, fbsoEff: 0.31, transAttempts: 60, transEff: 0.24, dumpPct: 12, dumpEff: 0.4 },
-    { rotation: 6, fbsoPct: 36, soPct: 50, modSoPct: 46, earnedSoPct: 42, fbpsPct: 20, psPct: 32, pointDiff: -28, fbsoAttempts: 80, fbsoEff: 0.04, transAttempts: 60, transEff: 0.12, dumpPct: 15, dumpEff: 0.2 },
-  ],
-  setTypes: [{ name: 'Go', attempts: 250, eff: 0.28 }, { name: 'Hut', attempts: 120, eff: 0.06 }],
-  serveBreakdowns: [],
-  conference: [],
-  shots: [],
-  notes: [],
-})
+import { syntheticReport } from '../fixtures/scoutingReport'
 
 describe('VolleyMetrics PDF parser helpers', () => {
   it('parses numbers with unicode minus and dashes', () => {
@@ -214,11 +130,41 @@ describe('Scouting insights and zones', () => {
     const repo = new DexiePracticeRepository(`scouting-test-${crypto.randomUUID()}`)
     const saved = await repo.saveScoutingReport(syntheticReport())
     expect((await repo.listScoutingReports())).toHaveLength(1)
-    await repo.updateScoutingNotes(saved.id, ['Serve #10 early', 'Watch #4 dump'])
+    await repo.changeScoutingNotes(saved.id, () => ['Serve #10 early', 'Watch #4 dump'])
     const after = await repo.listScoutingReports()
     expect(after[0]?.notes).toEqual(['Serve #10 early', 'Watch #4 dump'])
     await repo.deleteScoutingReport(saved.id)
     expect((await repo.listScoutingReports())).toHaveLength(0)
+    await repo.db.delete()
+  })
+
+  it('names a report after the college, not its initials', () => {
+    expect(scoutingId('Northside College')).toBe('scout-northside-college')
+    expect(scoutingId('Northside College Men’s')).toBe('scout-northside-college')
+    expect(scoutingId('Northern State College')).not.toBe(scoutingId('Northside College'))
+  })
+
+  it('packs a full season small enough for one document, and refuses a damaged one', () => {
+    const shots: CourtShot[] = Array.from({ length: 11_000 }, (_, i) => ({
+      skill: i % 5 ? 'attack' : 'serve', player: `Player ${i % 12}`, category: ['Go', 'Hut', 'X'][i % 3]!, phase: 'all', rotation: null,
+      x1: (i * 37 % 1000) / 10, y1: (i * 53 % 450) / 10, x2: (i * 7919 % 1000) / 10, y2: 50 + (i * 104729 % 500) / 10, outcome: i % 2 ? 'kill' : 'inplay',
+    }))
+    const packed = packReport({ ...syntheticReport(), shots })
+    expect(JSON.stringify(packed).length).toBeLessThan(600_000)
+    expect(unpackReport(packed)).toEqual({ ...syntheticReport(), shots })
+    expect(() => unpackReport({ ...packed, shots: 'nonsense' })).toThrow('damaged')
+    expect(() => unpackReport({ ...packed, report: { ...packed.report, notes: [5 as never] } })).toThrow('damaged')
+  })
+
+  it('renames reports saved before sharing, and queues them for the team', async () => {
+    const name = `old-${crypto.randomUUID()}`
+    const old = new Dexie(name)
+    old.version(6).stores({ scoutingReports: 'id, updatedAt', outbox: 'key', bases: 'key', teams: 'id', players: 'id, teamId' })
+    await old.table('scoutingReports').add({ ...syntheticReport(), id: 'scout-nsc', notes: ['Keep me'] })
+    old.close()
+    const repo = new DexiePracticeRepository(name, true)
+    expect(await repo.listScoutingReports()).toMatchObject([{ id: 'scout-northside-college', notes: ['Keep me'] }])
+    expect((await repo.db.outbox.toArray()).map((o) => o.key)).toEqual(['scout-northside-college'])
     await repo.db.delete()
   })
 })
