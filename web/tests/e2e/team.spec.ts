@@ -217,7 +217,7 @@ test('a slideshow opens on its owner’s devices and nobody else’s', async ({ 
   await synced(two)
   await two.goto('/#/slides')
   await expect(two.locator('canvas[data-page="1"]')).toBeVisible({ timeout: 20_000 })
-  await two.getByRole('button', { name: 'Next', exact: true }).click()
+  await two.locator('.slide-bar').getByRole('button', { name: 'Next slide', exact: true }).click()
   await expect(two.locator('canvas[data-page="2"]')).toBeVisible()
   await two.keyboard.press('ArrowLeft')
   await expect(two.locator('canvas[data-page="1"]')).toBeVisible()
