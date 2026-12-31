@@ -234,6 +234,14 @@ for (const view of ['1-Page Scout', 'Heat Maps', 'Full Stats']) {
     await page.locator('input[type=file]').setInputFiles({ name: 'demo.pdf', mimeType: 'application/pdf', buffer: scoutingPdf() })
     await expect(page.getByRole('heading', { name: 'Northside College' })).toBeVisible()
     await page.getByRole('button', { name: view, exact: true }).click()
+    if (view !== 'Heat Maps') {
+      await page.getByRole('button', { name: '1-Page Scout', exact: true }).click()
+      await page.getByRole('button', { name: 'Add their roster' }).click()
+      await page.getByLabel('Roster page').fill(`OH/OPP 6'10"\n9\nMaximiliano Featherstonehaugh-Worthington\nFreshman\nOH 6'2"\n14\nTest Bravo\nJunior`)
+      await page.getByRole('button', { name: 'Save roster' }).click()
+      await expect(page.getByRole('heading', { name: 'Gone (1)' })).toBeVisible()
+      await page.getByRole('button', { name: view, exact: true }).click()
+    }
     await everySize(page, `scouting, ${view}`)
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
     await everySize(page, `scouting, ${view}, text doubled`, [[320, 800], [390, 844], [750, 900]])

@@ -4,7 +4,8 @@ import { DETAIL_LENGTH, isDetail } from '../roster/details'
 import { isPhoto } from '../roster/photo'
 import { NOTE_LENGTH, scoutingId } from '../scouting/sharing'
 import { SET_NAME_LENGTH, SET_NAMES_KEY, type SetName } from '../scouting/setNames'
-import type { ScoutingReport } from '../scouting/types'
+import { refreshNotes } from '../scouting/insights'
+import type { OpponentRoster, ScoutingReport } from '../scouting/types'
 import { isLineup } from './lineupRules'
 import { settingsProblem } from './settings'
 import {
@@ -547,11 +548,12 @@ export class DexiePracticeRepository implements PracticeRepository {
     return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
 
-  /** Importing a college again replaces its numbers and keeps the coach's notes. */
+  /** Importing a college again replaces its numbers and keeps the coach's notes and their roster. */
   async saveScoutingReport(report: ScoutingReport): Promise<ScoutingReport> {
     return this.db.transaction('rw', this.db.scoutingReports, this.db.outbox, async () => {
       const before = await this.db.scoutingReports.get(report.id)
       const saved: ScoutingReport = { ...report, notes: before?.notes.length ? before.notes : report.notes, updatedAt: new Date().toISOString() }
+      if (before?.roster) saved.roster = before.roster
       await this.db.scoutingReports.put(saved)
       await this.touch(report.id)
       return saved
@@ -565,6 +567,19 @@ export class DexiePracticeRepository implements PracticeRepository {
       if (!existing) throw new ValidationError('That scouting report no longer exists.')
       const notes = [...new Set(change(existing.notes).map((n) => n.trim().slice(0, NOTE_LENGTH)).filter(Boolean))]
       await this.db.scoutingReports.put({ ...existing, notes, updatedAt: new Date().toISOString() })
+      await this.touch(id)
+    })
+  }
+
+  /** Adds the college's current roster. Automatic notes about players who left are replaced. */
+  async saveOpponentRoster(id: string, roster: Omit<OpponentRoster, 'savedAt'>): Promise<void> {
+    if (roster.players.length === 0) throw new ValidationError('No players were found.')
+    await this.db.transaction('rw', this.db.scoutingReports, this.db.outbox, async () => {
+      const existing = await this.db.scoutingReports.get(id)
+      if (!existing) throw new ValidationError('That scouting report no longer exists.')
+      const now = new Date().toISOString()
+      const next: ScoutingReport = { ...existing, roster: { ...roster, savedAt: now }, updatedAt: now }
+      await this.db.scoutingReports.put({ ...next, notes: refreshNotes(existing, next) })
       await this.touch(id)
     })
   }

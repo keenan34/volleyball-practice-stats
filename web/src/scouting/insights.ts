@@ -1,3 +1,5 @@
+import { compareRoster } from './opponentRoster'
+import { NOTE_LENGTH } from './sharing'
 import type { CourtShot, RotationRow, ScoutedPlayer, ScoutingReport } from './types'
 
 export interface ZoneBucket {
@@ -79,8 +81,10 @@ export const fmtPct = (v: number | null, decimals = 0): string =>
 export const fmtIdx = (v: number | null): string =>
   v === null ? '—' : v.toFixed(2)
 
-/** Generates concise, evidence-backed scouting highlights from a VolleyMetrics report. */
-export function buildHighlights(report: ScoutingReport): ScoutHighlight[] {
+/** Generates concise, evidence-backed scouting highlights from a VolleyMetrics report. Players who left are not in them. */
+export function buildHighlights(full: ScoutingReport): ScoutHighlight[] {
+  const gone = full.roster ? compareRoster(full.players, full.roster).gone : []
+  const report = { ...full, players: full.players.filter((p) => !gone.includes(p)) }
   const out: ScoutHighlight[] = []
 
   // 1. Weakest & strongest rotation
@@ -197,6 +201,18 @@ export function buildHighlights(report: ScoutingReport): ScoutHighlight[] {
 /** Starter editable bullets for the coach's match sheet. */
 export function defaultCoachNotes(report: ScoutingReport): string[] {
   return buildHighlights(report).map((h) => `${h.title} — ${h.detail}`)
+}
+
+/** Automatic notes follow a change in the report. Notes a coach wrote or removed stay that way. */
+export function refreshNotes(before: ScoutingReport, after: ScoutingReport): string[] {
+  const text = (h: ScoutHighlight) => `${h.title} — ${h.detail}`
+  const saved = (note: string) => note.trim().slice(0, NOTE_LENGTH)
+  const old = new Map(buildHighlights(before).map((h) => [saved(text(h)), h.tag]))
+  const next = new Map(buildHighlights(after).map((h) => [h.tag, text(h)]))
+  return before.notes.flatMap((note) => {
+    const tag = old.get(saved(note))
+    return tag === undefined ? [note] : next.get(tag) ?? []
+  })
 }
 
 export function rotationRank(rotations: readonly RotationRow[]): { weakest: RotationRow | null; strongest: RotationRow | null } {
