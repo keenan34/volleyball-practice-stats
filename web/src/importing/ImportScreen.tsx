@@ -68,6 +68,8 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
     if (!file) return
     try {
       const book = readPassing(readWorkbook(new Uint8Array(await file.arrayBuffer())))
+      // Read here, because a file can be chosen before the screen has loaded the roster.
+      const roster = (await repository.listPlayers()).filter((p) => p.active)
       const names = [...new Set([...book.totals, ...book.stats].map((t) => t.name))]
       const jerseys = [...new Set(book.grades.map((g) => g.jersey))]
       setSeparate(false)
@@ -76,8 +78,8 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
         fileName: file.name,
         book,
         matches: {
-          names: Object.fromEntries(names.map((n) => [n, matchName(n, players)])),
-          jerseys: Object.fromEntries(jerseys.map((j) => [j, matchJersey(j, players)])),
+          names: Object.fromEntries(names.map((n) => [n, matchName(n, roster)])),
+          jerseys: Object.fromEntries(jerseys.map((j) => [j, matchJersey(j, roster)])),
         },
       })
     } catch (e) {
@@ -86,13 +88,14 @@ export function ImportScreen({ repository }: { repository: PracticeRepository })
   }
 
   const plan = useMemo(() => {
-    if (!opened) return null
+    // Without the last import, everything would look new.
+    if (!opened || !data) return null
     const { book, matches, fileName } = opened
     if (duplicates(book, matches)) return { problem: 'Two names or two numbers are matched to the same player.' }
     const bad = misfits(book, matches)
     const included = !separate && bad.length === 0
     const assignDate = /^\d{4}-\d{2}-\d{2}$/.test(undatedDate) ? undatedDate : null
-    const before = data?.history
+    const before = data.history
     if (!before) return { bad, included, history: buildHistory(book, matches, fileName, included, assignDate), unsplit: [], added: null }
     const { history, unsplit } = addSince(buildHistory(book, matches, fileName, included), before, assignDate)
     const on = <T extends { localDate?: string | null }>(list: T[]) => list.filter((r) => r.localDate === assignDate)

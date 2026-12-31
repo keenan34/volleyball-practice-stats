@@ -118,6 +118,7 @@ test('a second device gets the roster, import and practice, including reps recor
   await expect(one.locator('a.practice[href$="/review"]')).toHaveCount(0)
 
   // Signing out leaves nothing behind.
+  await two.goto('/#/team')
   await two.getByRole('button', { name: 'Sign out' }).click()
   await expect(two.getByRole('heading', { name: 'Staff sign-in' })).toBeVisible()
   // Signing out reloads the page, so ask again if that interrupts the question.
