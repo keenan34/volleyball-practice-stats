@@ -1,9 +1,13 @@
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { useEffect, useRef, useState } from 'react'
 import { message } from '../app/hooks'
+import { Icon } from '../app/Icon'
 import { loadPdfjs } from '../app/pdfjs'
 
-/** Shows a PDF one page at a time. Arrow keys, the buttons or a tap on the slide move through it. */
+/** Each slide gets its own mark, until they would be too thin to tap. */
+const MARKS = 24
+
+/** Shows a PDF one page at a time. Arrow keys, the marks, a swipe or a tap on the slide move through it. */
 export function SlideViewer({ pdf }: { pdf: Uint8Array }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [page, setPage] = useState(1)
@@ -13,7 +17,9 @@ export function SlideViewer({ pdf }: { pdf: Uint8Array }) {
   const frame = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLButtonElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const touch = useRef<{ x: number; y: number } | null>(null)
   const last = doc?.numPages ?? 1
+  const toggleFull = () => void (document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen())
 
   useEffect(() => {
     let current = true
@@ -50,6 +56,8 @@ export function SlideViewer({ pdf }: { pdf: Uint8Array }) {
       if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
       if (e.key === 'ArrowRight' || e.key === 'PageDown') setPage((p) => Math.min(last, p + 1))
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') setPage((p) => Math.max(1, p - 1))
+      else if (e.key === 'Home') setPage(1)
+      else if (e.key === 'End') setPage(last)
       else return
       e.preventDefault()
     }
@@ -89,15 +97,30 @@ export function SlideViewer({ pdf }: { pdf: Uint8Array }) {
     <div className="slides" ref={frame}>
       {error && <p className="alert" role="alert">{error}</p>}
       <button type="button" className="slide-stage" ref={stage} aria-label={doc ? `Slide ${page} of ${last}. Next slide` : 'Opening the slideshow'}
+        onTouchStart={(e) => { touch.current = e.touches.length === 1 ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY } : null }}
+        onTouchEnd={(e) => {
+          const from = touch.current
+          touch.current = null
+          if (!from) return
+          const dx = e.changedTouches[0]!.clientX - from.x
+          if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(e.changedTouches[0]!.clientY - from.y)) return
+          e.preventDefault() // A swipe is not also a tap.
+          setPage((p) => Math.max(1, Math.min(last, p + (dx < 0 ? 1 : -1))))
+        }}
         onClick={() => setPage((p) => Math.min(last, p + 1))}>
         <canvas ref={canvas} />
       </button>
       <div className="slide-bar">
-        <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-        <button type="button" disabled={page >= last} onClick={() => setPage(page + 1)}>Next</button>
-        <span role="status">{doc ? `${page} of ${last}` : 'Opening…'}</span>
+        <button type="button" className="square" aria-label="Previous slide" disabled={page <= 1} onClick={() => setPage(page - 1)}><Icon name="left" size={22} /></button>
+        <div className="slide-marks">
+          {last <= MARKS ? Array.from({ length: last }, (_, i) => (
+            <button type="button" key={i} aria-label={`Go to slide ${i + 1}`} aria-current={page === i + 1 || undefined} onClick={() => setPage(i + 1)}><i /></button>
+          )) : <progress max={last} value={page} aria-label="Progress" />}
+        </div>
+        <button type="button" className="square" aria-label="Next slide" disabled={page >= last} onClick={() => setPage(page + 1)}><Icon name="right" size={22} /></button>
+        <span role="status">{doc ? <>{page} / {last}</> : 'Opening…'}</span>
         {document.fullscreenEnabled && (
-          <button type="button" onClick={() => void (full ? document.exitFullscreen() : frame.current?.requestFullscreen())}>{full ? 'Exit full screen' : 'Full screen'}</button>
+          <button type="button" className="square" aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}><Icon name={full ? 'close' : 'full'} size={22} /></button>
         )}
       </div>
     </div>
