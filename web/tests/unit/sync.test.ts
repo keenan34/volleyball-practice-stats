@@ -235,6 +235,16 @@ describe('sync', () => {
     await b.sync()
     expect(await b.repo.getPractice(id)).toBeNull()
   })
+  it('removes a deleted finished practice elsewhere', async () => {
+    await a.repo.finishPractice(id)
+    await a.sync()
+    await b.sync()
+    await a.repo.deletePractice(id)
+    await a.sync()
+    await b.sync()
+    expect(await b.repo.getPractice(id)).toBeNull()
+    expect(await a.engine.pending()).toBe(0)
+  })
   it('never uploads a practice discarded before its first upload', async () => {
     const [p] = await a.repo.listPlayers()
     const x = await a.repo.createPractice({ localDate: '2026-01-02', drillName: 'X', playerIds: [p!.id], serveType: 'float' })

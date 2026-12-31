@@ -106,7 +106,19 @@ test('a second device gets the roster, import and practice, including reps recor
   await two.goto('/#/team')
   await expect(two.locator('.recent li')).toHaveCount(3)
 
+  // Deleting a finished practice on one device removes it from the other.
+  await two.goto('/#/practices')
+  await two.locator('a.practice[href$="/review"]').click()
+  await two.getByRole('button', { name: 'Delete this practice' }).click()
+  await expect(two.getByText('permanently deletes 2 reps for the whole team')).toBeVisible()
+  await two.getByRole('button', { name: 'Delete', exact: true }).click()
+  await synced(two)
+  await resync(one)
+  await one.goto('/#/practices')
+  await expect(one.locator('a.practice[href$="/review"]')).toHaveCount(0)
+
   // Signing out leaves nothing behind.
+  await two.goto('/#/team')
   await two.getByRole('button', { name: 'Sign out' }).click()
   await expect(two.getByRole('heading', { name: 'Staff sign-in' })).toBeVisible()
   // Signing out reloads the page, so ask again if that interrupts the question.

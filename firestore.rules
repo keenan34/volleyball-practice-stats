@@ -57,10 +57,10 @@ service cloud.firestore {
       allow create: if (isAdmin() || (isStaff() && isPractice()))
         && valid() && request.resource.data.version == 1 && !request.resource.data.deleted;
       // The version must go up by one, so a stale device can never overwrite newer work.
-      // A finished practice cannot be deleted.
+      // Only an admin can delete a finished practice.
       allow update: if (isAdmin() || (isStaff() && isPractice()))
         && valid() && request.resource.data.version == resource.data.version + 1
-        && (!request.resource.data.deleted || resource.data.deleted || resource.data.data.practice.status == 'draft');
+        && (!request.resource.data.deleted || resource.data.deleted || isAdmin() || resource.data.data.practice.status == 'draft');
       allow delete: if false;
     }
 

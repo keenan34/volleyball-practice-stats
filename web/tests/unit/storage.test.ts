@@ -321,6 +321,17 @@ describe('practice lifecycle', () => {
     expect(await repo.getPractice(start.practice.id)).toBeNull()
     expect([await repo.db.receptions.count(), await repo.db.changes.count(), await repo.db.drills.count()]).toEqual([1, 1, 1])
   })
+  it('deletes only a finished practice, and leaves others alone', async () => {
+    await recorder().record(A, 1)
+    const other = await repo.createPractice({ localDate: '2026-12-16', drillName: 'Other', playerIds: [A], serveType: 'float' })
+    await new DrillRecorder(repo, other.drills[0]!, []).record(A, 2)
+    await expect(repo.deletePractice(other.practice.id)).rejects.toBeInstanceOf(ValidationError)
+    await repo.finishPractice(other.practice.id)
+    await repo.deletePractice(other.practice.id)
+    expect(await repo.getPractice(other.practice.id)).toBeNull()
+    expect((await load()).receptions).toHaveLength(1)
+    expect([await repo.db.receptions.count(), await repo.db.changes.count(), await repo.db.drills.count()]).toEqual([1, 1, 1])
+  })
 })
 
 describe('backup', () => {

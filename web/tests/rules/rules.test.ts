@@ -86,9 +86,12 @@ describe('saving', () => {
     await assertFails(save(ADMIN, 'something-else'))
     await assertFails(save(OTHER, 'practice-n', practice('n')))
   })
-  it('discards drafts but keeps finished practices', async () => {
+  it('discards drafts, but only an admin deletes finished practices', async () => {
     await assertSucceeds(save(COACH, 'practice-p1', { version: 2, deleted: true, data: null }))
     await assertFails(save(COACH, 'practice-p2', { version: 2, deleted: true, data: null }))
+    await assertFails(save(OTHER, 'practice-p2', { version: 2, deleted: true, data: null }))
+    await assertFails(save(ADMIN, 'practice-p2', { version: 3, deleted: true, data: null }))
+    await assertSucceeds(save(ADMIN, 'practice-p2', { version: 2, deleted: true, data: null }))
     await assertFails(save(ADMIN, 'roster', { version: 2, deleted: true, data: null }))
     await assertFails(deleteDoc(doc(as(ADMIN), DOCS, 'practice-p1')))
   })

@@ -98,6 +98,32 @@ test('pastes a roster, imports the workbook once, and reports it', async ({ page
   expect(outside).toEqual([])
 })
 
+test('matches players even when the file is chosen before the roster has loaded', async ({ page }) => {
+  await page.goto('/#/roster')
+  await page.getByRole('button', { name: 'Add players' }).click()
+  await page.getByLabel('Roster text').fill('4 Avery Stone\n7 Jordan Pike')
+  await page.getByRole('button', { name: 'Add 2 players' }).click()
+  await expect(page.getByRole('status')).toContainText('Added 2 players.')
+  // Opens the screen and chooses the file in one step, before any saved data can arrive.
+  await page.evaluate(async (bytes) => {
+    const input = new Promise<HTMLInputElement>((found) => {
+      const watch = new MutationObserver(() => {
+        const el = document.querySelector<HTMLInputElement>('input[type=file][accept=".xlsx"]')
+        if (el) { watch.disconnect(); found(el) }
+      })
+      watch.observe(document.body, { childList: true, subtree: true })
+    })
+    location.hash = '#/import'
+    const el = await input
+    const files = new DataTransfer()
+    files.items.add(new File([new Uint8Array(bytes)], 's.xlsx'))
+    el.files = files.files
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  }, [...workbook(CURRENT, OLD, OTHER)])
+  await expect(page.getByRole('combobox', { name: 'Avery', exact: true })).toHaveValue(/.+/)
+  await expect(page.getByRole('alert')).toContainText('left out: Jo, Jo P.')
+})
+
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`players move between skills with motion set to ${reducedMotion}`, async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'Reads Chrome’s list of running animations.')
