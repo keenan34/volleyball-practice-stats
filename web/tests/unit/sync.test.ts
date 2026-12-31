@@ -184,6 +184,19 @@ describe('sync', () => {
     await a.sync()
     expect(await a.repo.listScoutingReports()).toHaveLength(1)
   })
+  it('shares our names for set calls, and combines two coaches’ changes', async () => {
+    await a.repo.renameSets([{ id: 'Go', name: 'Shoot' }, { id: 'Hut', name: 'High' }])
+    await a.sync()
+    expect((await b.sync()).changed).toBe(true)
+    await a.repo.renameSets([{ id: 'Go', name: '' }])
+    await b.repo.renameSets([{ id: 'Bic', name: ' Pipe ' }])
+    for (const d of [a, b, a]) await d.sync()
+    for (const d of [a, b]) {
+      expect((await d.repo.listSetNames()).map((n) => `${n.id}=${n.name}`).sort()).toEqual(['Bic=Pipe', 'Hut=High'])
+      expect(await d.engine.pending()).toBe(0)
+    }
+    await expect(a.repo.renameSets([{ id: 'Go', name: 'x'.repeat(25) }])).rejects.toThrow('24 characters')
+  })
   it('finds lineups older than the newest practice, as an updated device must', async () => {
     await a.repo.saveLineup({ id: 'one', name: 'One', system: '5-1', spots: {} })
     await a.sync()

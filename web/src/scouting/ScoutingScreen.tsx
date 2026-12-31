@@ -17,6 +17,8 @@ import {
   rotationRank,
 } from './insights'
 import { parseVolleyMetricsPdf } from './pdfParser'
+import { RenameSets } from './RenameSets'
+import { noteWithOurName, setCalls } from './setNames'
 import { NOTE_LENGTH } from './sharing'
 import type { ScoutingReport, ShotOutcome, ShotPhase, ShotSkill } from './types'
 
@@ -25,12 +27,13 @@ type SubTab = 'scout' | 'heatmaps' | 'tables'
 export function ScoutingScreen({ repository }: { repository: DexiePracticeRepository }) {
   const { data, error, reload } = useLoad(
     useCallback(async () => {
-      const [reports, lineups, players] = await Promise.all([
+      const [reports, lineups, players, setNames] = await Promise.all([
         repository.listScoutingReports(),
         repository.listLineups(),
         repository.listPlayers(),
+        repository.listSetNames(),
       ])
-      return { reports, lineups, players }
+      return { reports, lineups, players, setNames }
     }, [repository]),
   )
 
@@ -46,6 +49,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
   const [uploadErr, setUploadErr] = useState<string | null>(null)
   const [newNote, setNewNote] = useState('')
   const [removing, setRemoving] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
   // Heat map filters
@@ -57,6 +61,9 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
   const [outcome, setOutcome] = useState<ShotOutcome | 'all'>('all')
 
   const reports = data?.reports ?? []
+  const ourNames = useMemo(() => new Map((data?.setNames ?? []).map((n) => [n.id, n.name])), [data?.setNames])
+  const nameOf = useCallback((call: string) => ourNames.get(call) ?? call, [ourNames])
+  const calls = useMemo(() => setCalls(data?.reports ?? []), [data?.reports])
   const active: ScoutingReport | null = useMemo(() => {
     if (reports.length === 0) return null
     return reports.find((r) => r.id === selectedId) ?? reports[0]!
@@ -235,9 +242,9 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
       return `${active.teamCode} Rotation ${rotation} (${ph})`
     }
     const who = playerFilter === 'Team' ? `${active.teamCode} Team Attacks` : playerFilter === 'all' ? 'All Hitters' : playerFilter
-    const cat = category === 'all' ? 'All Sets' : `${category} Sets`
+    const cat = category === 'all' ? 'All Sets' : `${nameOf(category)} Sets`
     return `${who} — ${cat}`
-  }, [active, skill, playerFilter, category, rotation, phase])
+  }, [active, skill, playerFilter, category, rotation, phase, nameOf])
 
   const playerNames = useMemo(
     () => new Map((data?.players ?? []).map((p) => [p.id, `${p.jersey ? `#${p.jersey} ` : ''}${p.displayName}`])),
@@ -280,6 +287,14 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
           onConfirm={() => { setRemoving(false); void handleDelete(active.id) }}>
           <p>This deletes the report and its bench notes {member ? 'for all staff, on every device' : 'from this device'}. You can import the PDF again, but not the notes.</p>
         </Confirm>
+      )}
+      {renaming && (
+        <RenameSets calls={calls} names={ourNames} shared={member !== null} onClose={() => setRenaming(false)}
+          onSave={async (changes) => {
+            await repository.renameSets(changes)
+            reload()
+            syncNow()
+          }} />
       )}
       {uploadErr && <p className="alert" role="alert">{uploadErr}</p>}
 
@@ -402,7 +417,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                       <article key={i} className={`scout-highlight ${h.tone}`}>
                         <span className={`badge ${h.tone}`}>{h.tag}</span>
                         <h4>{h.title}</h4>
-                        <p>{h.detail}</p>
+                        <p>{noteWithOurName(h.detail, nameOf)}</p>
                       </article>
                     ))}
                   </div>
@@ -536,9 +551,10 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                       <span className="quiet">Set calls:</span>
                       {active.setTypes.slice(0, 6).map((s) => (
                         <span key={s.name} className="scout-pill">
-                          <b>{s.name}</b> {s.attempts} ({fmtEff(s.eff)})
+                          <b>{nameOf(s.name)}</b> {s.attempts} ({fmtEff(s.eff)})
                         </span>
                       ))}
+                      <button type="button" className="link no-print" onClick={() => setRenaming(true)}>Rename set calls</button>
                     </div>
                   )}
                 </section>
@@ -598,7 +614,7 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                   <ul className="scout-notes-list">
                     {active.notes.map((n, i) => (
                       <li key={i}>
-                        <span>{n}</span>
+                        <span>{noteWithOurName(n, nameOf)}</span>
                         <button
                           type="button"
                           className="bare square no-print"
@@ -696,11 +712,13 @@ export function ScoutingScreen({ repository }: { repository: DexiePracticeReposi
                         <select value={category} onChange={(e) => setCategory(e.target.value)}>
                           <option value="all">All ({categories.reduce((a, [, c]) => a + c, 0)})</option>
                           {categories.map(([name, cnt]) => (
-                            <option key={name} value={name}>{name} ({cnt})</option>
+                            <option key={name} value={name}>{skill === 'attack' ? nameOf(name) : name} ({cnt})</option>
                           ))}
                         </select>
                       </label>
                     )}
+
+                    {skill === 'attack' && <button type="button" className="link no-print" onClick={() => setRenaming(true)}>Rename set calls</button>}
 
                     <label className="scout-select">
                       <span>Outcome</span>

@@ -3,6 +3,7 @@ import { isGrade, isServeType } from '../scoring/scoring'
 import { DETAIL_LENGTH, isDetail } from '../roster/details'
 import { isPhoto } from '../roster/photo'
 import { NOTE_LENGTH, scoutingId } from '../scouting/sharing'
+import { SET_NAME_LENGTH, SET_NAMES_KEY, type SetName } from '../scouting/setNames'
 import type { ScoutingReport } from '../scouting/types'
 import { isLineup } from './lineupRules'
 import { settingsProblem } from './settings'
@@ -74,6 +75,7 @@ export class PracticeDatabase extends Dexie {
   lineups!: EntityTable<SavedLineup, 'id'>
   availability!: EntityTable<Availability, 'id'>
   scoutingReports!: EntityTable<ScoutingReport, 'id'>
+  setNames!: EntityTable<SetName, 'id'>
   outbox!: EntityTable<OutboxEntry, 'key'>
   bases!: EntityTable<BaseEntry, 'key'>
 
@@ -113,6 +115,8 @@ export class PracticeDatabase extends Dexie {
         if (team) await tx.table('outbox').put({ key: id, token: crypto.randomUUID() })
       }
     })
+    // Adds our own names for set calls.
+    this.version(8).stores({ setNames: 'id' })
   }
 }
 
@@ -569,6 +573,23 @@ export class DexiePracticeRepository implements PracticeRepository {
     await this.db.transaction('rw', this.db.scoutingReports, this.db.outbox, async () => {
       await this.db.scoutingReports.delete(id)
       await this.touch(id)
+    })
+  }
+
+  listSetNames(): Promise<SetName[]> {
+    return this.db.setNames.toArray()
+  }
+
+  /** An empty name goes back to the one VolleyMetrics uses. */
+  async renameSets(changes: readonly { id: string; name: string }[]): Promise<void> {
+    await this.db.transaction('rw', this.db.setNames, this.db.outbox, async () => {
+      for (const { id, name: typed } of changes) {
+        const name = typed.trim()
+        if (name.length > SET_NAME_LENGTH) throw new ValidationError(`Keep set names to ${SET_NAME_LENGTH} characters.`)
+        if (!name || name === id) await this.db.setNames.delete(id)
+        else if ((await this.db.setNames.get(id))?.name !== name) await this.db.setNames.put({ id, name, updatedAt: new Date().toISOString() })
+      }
+      await this.touch(SET_NAMES_KEY)
     })
   }
 

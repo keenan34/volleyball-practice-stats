@@ -150,6 +150,31 @@ describe('scouting', () => {
   })
 })
 
+describe('set call names', () => {
+  const NAMES = 'teams/lfc/names'
+  const rename = (email: string, over: object = {}, key = 'setnames') =>
+    setDoc(doc(as(email), NAMES, key), { version: 1, updatedAt: serverTimestamp(), updatedBy: email, deleted: false, data: { names: [] }, ...over })
+  it('lets every coach read and change them', async () => {
+    await assertSucceeds(rename(COACH))
+    await assertSucceeds(rename(ADMIN, { version: 2 }))
+    await assertSucceeds(getDocs(collection(as(COACH), NAMES)))
+  })
+  it('refuses outsiders, stale or malformed saves, and deletion', async () => {
+    await assertFails(rename(OTHER))
+    await assertFails(getDocs(collection(as(OTHER), NAMES)))
+    await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), NAMES)))
+    await assertFails(rename(COACH, {}, 'other'))
+    await assertFails(rename(COACH, { updatedBy: ADMIN }))
+    await assertFails(rename(COACH, { deleted: true, data: null }))
+    await assertFails(rename(COACH, { data: { names: 'x' } }))
+    await assertFails(rename(COACH, { data: { names: [], extra: 1 } }))
+    await assertSucceeds(rename(COACH))
+    await assertFails(rename(COACH))
+    await assertFails(rename(COACH, { version: 3 }))
+    await assertFails(deleteDoc(doc(as(ADMIN), NAMES, 'setnames')))
+  })
+})
+
 describe('people', () => {
   it('lets admins add, change and remove others', async () => {
     await assertSucceeds(person(ADMIN, OTHER))

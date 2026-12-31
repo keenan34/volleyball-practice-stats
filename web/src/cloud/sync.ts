@@ -1,8 +1,9 @@
 import { parseBackup, serializeBackup } from '../storage/backup'
 import { LINEUPS_KEY, practiceKey, type BaseEntry, type DexiePracticeRepository } from '../storage/dexieRepository'
 import { isScoutingKey, mergeScouting, packReport, unpackReport, type ScoutingData } from '../scouting/sharing'
+import { isSetName, SET_NAMES_KEY, type SetNamesData } from '../scouting/setNames'
 import type { BackupData } from '../storage/types'
-import { mergeHistory, mergeLineups, mergePractice, mergeRoster, same } from './merge'
+import { mergeHistory, mergeLineups, mergePractice, mergeRoster, mergeSetNames, same } from './merge'
 import { areaOf, Offline, type CloudArea, type CloudDoc, type CloudStore, type HistoryData, type LineupData, type PracticeData, type RosterData } from './types'
 
 const EMPTY: BackupData = {
@@ -48,7 +49,7 @@ export class SyncEngine {
     await this.pull('docs', result)
     // One document the server refuses must not hold up the others.
     let failure: unknown
-    for (const area of ['plans', 'scouting'] as const) {
+    for (const area of ['plans', 'scouting', 'names'] as const) {
       try {
         await this.pull(area, result)
       } catch (e) {
@@ -142,7 +143,7 @@ export class SyncEngine {
   }
 
   /** The device's copy, or null for a practice that is not here. */
-  private async read(key: string): Promise<PracticeData | RosterData | HistoryData | LineupData | ScoutingData | null> {
+  private async read(key: string): Promise<PracticeData | RosterData | HistoryData | LineupData | ScoutingData | SetNamesData | null> {
     const db = this.db
     if (isScoutingKey(key)) {
       const report = await db.scoutingReports.get(key)
@@ -157,6 +158,7 @@ export class SyncEngine {
         })
       }
       if (key === LINEUPS_KEY) return plain({ lineups: await db.lineups.toArray(), availability: await db.availability.toArray() })
+      if (key === SET_NAMES_KEY) return plain({ names: await db.setNames.toArray() })
       const practice = await db.practices.get(idOf(key)!)
       if (!practice) return null
       const drills = await db.drills.where('practiceId').equals(practice.id).toArray()
@@ -197,6 +199,13 @@ export class SyncEngine {
       await db.availability.bulkAdd(availability)
       return
     }
+    if (key === SET_NAMES_KEY) {
+      const { names } = value as SetNamesData
+      if (!Array.isArray(names) || !names.every(isSetName)) throw new Error('The set names from the team are damaged.')
+      await db.setNames.clear()
+      await db.setNames.bulkAdd(names)
+      return
+    }
     if (isScoutingKey(key)) {
       if (value === null) return db.scoutingReports.delete(key)
       const report = unpackReport(value as ScoutingData)
@@ -225,6 +234,7 @@ function combine(key: string, base: unknown, mine: unknown, theirs: unknown): un
   if (key === 'roster') return mergeRoster(base as RosterData | null, mine as RosterData, theirs as RosterData)
   if (key === 'history') return mergeHistory(base as HistoryData | null, mine as HistoryData, theirs as HistoryData)
   if (key === LINEUPS_KEY) return mergeLineups(base as LineupData | null, mine as LineupData, theirs as LineupData)
+  if (key === SET_NAMES_KEY) return mergeSetNames(base as SetNamesData | null, mine as SetNamesData, theirs as SetNamesData)
   if (isScoutingKey(key)) return mergeScouting(base as ScoutingData | null, mine as ScoutingData, theirs as ScoutingData)
   return mergePractice(base as PracticeData | null, mine as PracticeData, theirs as PracticeData)
 }
