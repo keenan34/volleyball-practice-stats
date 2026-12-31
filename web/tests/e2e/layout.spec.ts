@@ -229,6 +229,7 @@ test('scouting fits before a report is imported', async ({ page }) => {
 
 for (const view of ['1-Page Scout', 'Heat Maps', 'Full Stats']) {
   test(`scouting fits: ${view}, with large text too`, async ({ page }) => {
+    test.slow() // The iPad engine redraws the court slowly, and this does it at more than 40 sizes.
     await page.goto('/#/scouting')
     await page.locator('input[type=file]').setInputFiles({ name: 'demo.pdf', mimeType: 'application/pdf', buffer: scoutingPdf() })
     await expect(page.getByRole('heading', { name: 'Northside College' })).toBeVisible()
