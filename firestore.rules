@@ -83,6 +83,28 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Opponents read from VolleyMetrics reports. Every coach can add and update them, and only an admin can remove one.
+    match /teams/lfc/scouting/{key} {
+      function valid() {
+        let d = request.resource.data;
+        return key.matches('scout-[0-9a-z-]+')
+          && d.keys().hasOnly(['version', 'updatedAt', 'updatedBy', 'deleted', 'data'])
+          && d.updatedAt == request.time
+          && d.updatedBy == email()
+          && d.deleted is bool
+          && (d.deleted ? d.data == null : (
+            d.data.keys().hasOnly(['report', 'shots'])
+            && d.data.report is map
+            && d.data.report.id == key
+            && d.data.shots is string));
+      }
+      allow read: if isStaff();
+      allow create: if isStaff() && valid() && request.resource.data.version == 1 && !request.resource.data.deleted;
+      allow update: if isStaff() && valid() && request.resource.data.version == resource.data.version + 1
+        && (!request.resource.data.deleted || isAdmin());
+      allow delete: if false;
+    }
+
     match /{path=**} {
       allow read, write: if false;
     }

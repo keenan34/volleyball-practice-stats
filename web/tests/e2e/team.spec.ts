@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { scoutingPdf } from '../fixtures/scoutingPdf'
 import { CURRENT, OLD, OTHER, workbook } from '../fixtures/workbook'
 
 const STORE = 'http://127.0.0.1:8080'
@@ -161,4 +162,28 @@ test('practices from before signing in can be added, matched to the team’s pla
   await resync(admin)
   await admin.goto('/#/practices')
   await expect(admin.getByText('Serve receive')).toBeVisible({ timeout: 20_000 })
+})
+
+test('an opponent imported on one device appears on every device', async ({ browser }) => {
+  test.slow()
+  const one = await device(browser, ADMIN)
+  await synced(one)
+  const two = await device(browser, ADMIN)
+  await synced(two)
+  for (const d of [one, two]) await d.goto('/#/scouting')
+  await expect(two.getByRole('heading', { name: 'Drop a VolleyMetrics' })).toBeVisible()
+  await one.locator('input[type=file]').setInputFiles({ name: 'demo.pdf', mimeType: 'application/pdf', buffer: scoutingPdf() })
+  await expect(one.getByRole('heading', { name: 'Northside College' })).toBeVisible()
+  // The other device is only left open: it looks again within 15 seconds.
+  await expect(two.getByRole('heading', { name: 'Northside College' })).toBeVisible({ timeout: 35_000 })
+  await two.getByRole('button', { name: 'Heat Maps', exact: true }).click()
+  await expect(two.locator('.scout-court-card')).toContainText('43 balls')
+  await one.getByPlaceholder('Add a game-plan point').fill('Watch the short serve')
+  await one.getByRole('button', { name: 'Add', exact: true }).click()
+  await two.getByRole('button', { name: '1-Page Scout', exact: true }).click()
+  await expect(two.getByText('Watch the short serve')).toBeVisible({ timeout: 35_000 })
+  await two.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(two.getByRole('dialog')).toContainText('for all staff, on every device')
+  await two.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+  await expect(one.getByRole('heading', { name: 'Drop a VolleyMetrics' })).toBeVisible({ timeout: 35_000 })
 })

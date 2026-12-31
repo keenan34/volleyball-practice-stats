@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie'
 import { isGrade, isServeType } from '../scoring/scoring'
 import { DETAIL_LENGTH, isDetail } from '../roster/details'
 import { isPhoto } from '../roster/photo'
+import { NOTE_LENGTH, scoutingId } from '../scouting/sharing'
 import type { ScoutingReport } from '../scouting/types'
 import { isLineup } from './lineupRules'
 import { settingsProblem } from './settings'
@@ -76,7 +77,7 @@ export class PracticeDatabase extends Dexie {
   outbox!: EntityTable<OutboxEntry, 'key'>
   bases!: EntityTable<BaseEntry, 'key'>
 
-  constructor(name: string) {
+  constructor(name: string, team = false) {
     super(name)
     // Never edit a released version. Add a new one with an upgrade and a test.
     this.version(1).stores({
@@ -99,8 +100,19 @@ export class PracticeDatabase extends Dexie {
     })
     // Adds saved lineups and who can play.
     this.version(5).stores({ lineups: 'id', availability: 'id' })
-    // Adds device-local opponent scouting reports imported from VolleyMetrics PDFs.
+    // Adds opponent scouting reports imported from VolleyMetrics PDFs.
     this.version(6).stores({ scoutingReports: 'id, updatedAt' })
+    // Reports are now shared. Ones already here are renamed after the college, not its initials, and queued for upload.
+    this.version(7).stores({}).upgrade(async (tx) => {
+      const table = tx.table('scoutingReports')
+      const old = (await table.toArray()) as ScoutingReport[]
+      await table.clear()
+      for (const report of old.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))) {
+        const id = scoutingId(report.teamName)
+        await table.put({ ...report, id })
+        if (team) await tx.table('outbox').put({ key: id, token: crypto.randomUUID() })
+      }
+    })
   }
 }
 
@@ -109,7 +121,7 @@ export class DexiePracticeRepository implements PracticeRepository {
 
   /** With `team`, every change is also queued for upload, in the same transaction. */
   constructor(name = 'volleyball-practice-stats', readonly team = false) {
-    this.db = new PracticeDatabase(name)
+    this.db = new PracticeDatabase(name, team)
   }
 
   private async touch(key: string): Promise<void> {
@@ -531,20 +543,33 @@ export class DexiePracticeRepository implements PracticeRepository {
     return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
 
+  /** Importing a college again replaces its numbers and keeps the coach's notes. */
   async saveScoutingReport(report: ScoutingReport): Promise<ScoutingReport> {
-    const saved: ScoutingReport = { ...report, updatedAt: new Date().toISOString() }
-    await this.db.scoutingReports.put(saved)
-    return saved
+    return this.db.transaction('rw', this.db.scoutingReports, this.db.outbox, async () => {
+      const before = await this.db.scoutingReports.get(report.id)
+      const saved: ScoutingReport = { ...report, notes: before?.notes.length ? before.notes : report.notes, updatedAt: new Date().toISOString() }
+      await this.db.scoutingReports.put(saved)
+      await this.touch(report.id)
+      return saved
+    })
   }
 
-  async updateScoutingNotes(id: string, notes: string[]): Promise<void> {
-    const existing = await this.db.scoutingReports.get(id)
-    if (!existing) throw new ValidationError('That scouting report no longer exists.')
-    await this.db.scoutingReports.update(id, { notes, updatedAt: new Date().toISOString() })
+  /** Changes the notes as they are now, so one that just arrived from another coach is not lost. */
+  async changeScoutingNotes(id: string, change: (notes: readonly string[]) => readonly string[]): Promise<void> {
+    await this.db.transaction('rw', this.db.scoutingReports, this.db.outbox, async () => {
+      const existing = await this.db.scoutingReports.get(id)
+      if (!existing) throw new ValidationError('That scouting report no longer exists.')
+      const notes = [...new Set(change(existing.notes).map((n) => n.trim().slice(0, NOTE_LENGTH)).filter(Boolean))]
+      await this.db.scoutingReports.put({ ...existing, notes, updatedAt: new Date().toISOString() })
+      await this.touch(id)
+    })
   }
 
   async deleteScoutingReport(id: string): Promise<void> {
-    await this.db.scoutingReports.delete(id)
+    await this.db.transaction('rw', this.db.scoutingReports, this.db.outbox, async () => {
+      await this.db.scoutingReports.delete(id)
+      await this.touch(id)
+    })
   }
 
   async exportData(): Promise<BackupData> {

@@ -122,6 +122,34 @@ describe('lineups', () => {
   })
 })
 
+describe('scouting', () => {
+  const SCOUTING = 'teams/lfc/scouting'
+  const KEY = 'scout-northside-college'
+  const scout = (email: string, over: object = {}, key = KEY) =>
+    setDoc(doc(as(email), SCOUTING, key), { version: 1, updatedAt: serverTimestamp(), updatedBy: email, deleted: false, data: { report: { id: key }, shots: 'x' }, ...over })
+  it('lets every coach read, add and update, but only an admin remove', async () => {
+    await assertSucceeds(scout(COACH))
+    await assertSucceeds(scout(ADMIN, { version: 2 }))
+    await assertSucceeds(getDocs(collection(as(COACH), SCOUTING)))
+    await assertFails(scout(COACH, { version: 3, deleted: true, data: null }))
+    await assertSucceeds(scout(ADMIN, { version: 3, deleted: true, data: null }))
+    await assertSucceeds(scout(COACH, { version: 4 })) // The college is imported again.
+    await assertFails(deleteDoc(doc(as(ADMIN), SCOUTING, KEY)))
+  })
+  it('refuses outsiders and stale, forged or malformed saves', async () => {
+    await assertFails(scout(OTHER))
+    await assertFails(getDocs(collection(as(OTHER), SCOUTING)))
+    await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), SCOUTING)))
+    await assertFails(scout(COACH, {}, 'roster'))
+    await assertFails(scout(COACH, { updatedBy: ADMIN }))
+    await assertFails(scout(COACH, { data: { report: { id: 'scout-other' }, shots: 'x' } }))
+    await assertFails(scout(COACH, { data: { report: { id: KEY }, shots: 'x', extra: 1 } }))
+    await assertSucceeds(scout(COACH))
+    await assertFails(scout(COACH))
+    await assertFails(scout(COACH, { version: 3 }))
+  })
+})
+
 describe('people', () => {
   it('lets admins add, change and remove others', async () => {
     await assertSucceeds(person(ADMIN, OTHER))

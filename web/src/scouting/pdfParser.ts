@@ -1,3 +1,4 @@
+import { scoutingId } from './sharing'
 import type {
   ConferenceRow,
   CourtShot,
@@ -1072,9 +1073,8 @@ export async function parseVolleyMetricsPdf(buffer: ArrayBuffer, fileName: strin
   }
 
   const now = new Date().toISOString()
-  const slug = cover.teamCode.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'opponent'
   return {
-    id: `scout-${slug}`,
+    id: scoutingId(cover.teamName),
     teamName: cover.teamName,
     teamCode: cover.teamCode,
     matchCount: cover.matchCount,
