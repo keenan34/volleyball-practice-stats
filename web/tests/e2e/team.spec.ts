@@ -71,6 +71,7 @@ test('a stranger sees nothing, and an admin lets a coach in', async ({ browser }
 })
 
 test('a second device gets the roster, import and practice, including reps recorded offline', async ({ browser }) => {
+  test.slow()
   const one = await device(browser, ADMIN)
   await synced(one)
   await addRoster(one)
@@ -115,7 +116,8 @@ test('a second device gets the roster, import and practice, including reps recor
   await synced(two)
   await resync(one)
   await one.goto('/#/practices')
-  await expect(one.locator('a.practice[href$="/review"]')).toHaveCount(0)
+  // If this device looked just before the deletion was uploaded, it looks again within 15 seconds.
+  await expect(one.locator('a.practice[href$="/review"]')).toHaveCount(0, { timeout: 20_000 })
 
   // Signing out leaves nothing behind.
   await two.goto('/#/team')
