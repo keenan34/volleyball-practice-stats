@@ -62,17 +62,19 @@ dialog::backdrop { background: rgb(8 8 10 / 58%); }
 .guide dt { font-weight: 700; }
 
 /* Small tablets: drop the menu pictures so the words and New practice fit on one line. */
-@media (max-width: 56em) { .main-nav { margin-left: 8px; gap: 14px; } .main-nav svg { display: none; } }
+@media (max-width: 68.75em) { .main-nav { margin-left: 8px; gap: 14px; } .main-nav svg { display: none; } }
+@media (max-width: 56em) { .brand span { display: none; } }
 @media (max-width: 46.875em) {
   .bar-in { flex-wrap: wrap; min-height: 0; padding-top: 6px; gap: 0 6px; }
   .main-nav { order: 3; width: 100%; margin: 0; flex-wrap: wrap; gap: 0; }
-  .main-nav a { flex: 1 1 22%; }
+  .main-nav a { flex: 1 1 auto; padding-inline: 2px; }
   .bar-end { flex-wrap: wrap; justify-content: flex-end; }
   .main-nav svg, .app-bar .help { display: none; }
+  .brand span { display: inline; }
   .titlebar { padding-top: 16px; }
   .titlebar.stack > .actions { width: 100%; }
   .card { padding: 16px; }
   .dialog-head { padding-left: 16px; }
   .dialog-body { padding-inline: 16px; }
 }
-@media (max-width: 25em) { .brand span { position: absolute; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 25em) { .main-nav a { font-size: 0.84rem; } .brand span { position: absolute; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

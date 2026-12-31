@@ -42,6 +42,7 @@ Results are judged by this coaching staff's own grades and targets, and every ra
 - **Small samples in lineups:** a player's number moves toward the team average until they have enough reps, so nobody is suggested on a few lucky swings.
 - **Who can play:** Out, Limited or no mark. Never store a reason or any medical detail.
 - **Lineup assumptions to confirm with the coach:** the two outsides and the libero receive every serve; the libero replaces the back-row middle and does not serve; float and topspin count equally.
+- **Scouting:** reads an opponent's VolleyMetrics Full Tactical PDF on the device and shows a game plan, heat maps and full stats. Reports stay on that device: they are not uploaded, shared with staff or in backups. Zones are numbered as our players stand. Block touches are left off the maps, because the report only guesses where they would have landed.
 - Works offline. Reps save on the device first, then sync.
 - Scoring rules, saved data, sign-in and access rules must survive any design change.
 - Large blurred shadows on long panels made sorting slow in the iPad's browser engine. Avoid them.

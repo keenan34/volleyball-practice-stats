@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { scoutingPdf } from '../fixtures/scoutingPdf'
 import { loadSeason } from '../fixtures/season'
 
 const SIZES = [
@@ -16,11 +17,12 @@ async function check(page: Page, where: string): Promise<string[]> {
     if (document.documentElement.scrollWidth > wide + 1) out.push(`page is ${document.documentElement.scrollWidth} wide`)
     const scope = document.querySelector('dialog[open]') ?? document.body
     const name = (e: Element) => `${e.tagName}.${e.getAttribute('class') ?? ''} "${(e.textContent ?? '').trim().slice(0, 30)}"`
-    for (const e of scope.querySelectorAll('button, a, h1, h2, h3, th, td, b, strong, small, input, select, [data-qa-fit], [data-qa-skill], text')) {
+    for (const e of scope.querySelectorAll('button, a, h1, h2, h3, th, td, b, strong, small, input, select, [data-qa-fit], .scout-table-wrap, [data-qa-skill], text')) {
       const r = e.getBoundingClientRect()
-      if (r.width === 0 || e.closest('.sr, .passer-name strong, .long, .skip, .menu, details:not([open]) > :not(summary)') || getComputedStyle(e).visibility === 'hidden') continue
+      if (r.width === 0 || e.closest('.scout-table-wrap > *, .sr, .passer-name strong, .long, .skip, .menu, details:not([open]) > :not(summary)') || getComputedStyle(e).visibility === 'hidden') continue
       if (r.left < -1 || r.right > wide + 1) out.push(`off screen: ${name(e)}`)
-      const inner = e.matches('select, input, svg *') ? 0 : e.scrollWidth - e.clientWidth
+      // Wide scouting tables scroll inside their own frame, so only the frame has to fit.
+      const inner = e.matches('select, input, svg *, .scout-table-wrap') ? 0 : e.scrollWidth - e.clientWidth
       if (e.clientWidth > 0 && inner > 1) out.push(`cut off by ${inner}: ${name(e)}`)
     }
     for (const group of scope.querySelectorAll('[data-qa-player-group]')) {
@@ -217,4 +219,19 @@ test('the lineup builder fits, full and empty, with large text too', async ({ pa
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
   await everySize(page, 'lineups, text doubled', [[320, 800], [390, 844], [750, 900]])
+})
+
+test('scouting fits, empty and with a report, with large text too', async ({ page }) => {
+  await page.goto('/#/scouting')
+  await expect(page.getByRole('heading', { name: 'Drop a VolleyMetrics' })).toBeVisible()
+  await everySize(page, 'scouting, empty')
+  await page.locator('input[type=file]').setInputFiles({ name: 'demo.pdf', mimeType: 'application/pdf', buffer: scoutingPdf() })
+  await expect(page.getByRole('heading', { name: 'Northside College' })).toBeVisible()
+  for (const view of ['1-Page Scout', 'Heat Maps', 'Full Stats']) {
+    await page.getByRole('button', { name: view, exact: true }).click()
+    await everySize(page, `scouting, ${view}`)
+  }
+  await page.getByRole('button', { name: 'Heat Maps', exact: true }).click()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  await everySize(page, 'scouting, text doubled', [[320, 800], [390, 844], [750, 900]])
 })

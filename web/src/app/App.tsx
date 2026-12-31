@@ -13,6 +13,7 @@ import { PlayerScreen } from '../reports/PlayerScreen'
 import { ReportScreen } from '../reports/ReportScreen'
 import { VIEWS } from '../reports/stats'
 import { RosterScreen } from '../roster/RosterScreen'
+import { ScoutingScreen } from '../scouting/ScoutingScreen'
 import type { DexiePracticeRepository } from '../storage/dexieRepository'
 import type { Team } from '../storage/types'
 import { BackupScreen } from './BackupScreen'
@@ -26,6 +27,7 @@ function Screen({ repository, route, team }: { repository: DexiePracticeReposito
     case 'practices': return <PracticesScreen repository={repository} />
     case 'roster': return <RosterScreen repository={repository} />
     case 'lineups': return <LineupScreen repository={repository} />
+    case 'scouting': return <ScoutingScreen repository={repository} />
     case 'team': return <TeamScreen repository={repository} />
     case 'backup': return <BackupScreen repository={repository} />
     case 'bring': return member && <BringScreen repository={repository} />

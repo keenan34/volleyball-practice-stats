@@ -9,7 +9,7 @@ const dist = fileURLToPath(new URL('../dist', import.meta.url))
 const built = existsSync(dist) ? readdirSync(dist, { recursive: true }).map(String) : []
 
 const banned = [
-  /\.(xls\w*|ods|csv|tsv|dvw|mp4|mov|sqlite|db)$/i,
+  /\.(xls\w*|ods|csv|tsv|dvw|pdf|mp4|mov|sqlite|db)$/i,
   /(^|[\\/])(private|exports|backups)[\\/](?!.*\.tsx?$)/i,
   /backup.*\.json$/i,
   /(^|[\\/])\.env/i,
